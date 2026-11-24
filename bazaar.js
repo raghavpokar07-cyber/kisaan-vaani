@@ -44,6 +44,7 @@ const apiBaseUrl = String(vaaniConfig.apiBaseUrl || "").replace(/\/+$/, "");
 const sameOriginApi = !apiBaseUrl || new URL(apiBaseUrl).origin === window.location.origin;
 let currentLanguage = "en";
 let signedInUser = null;
+let bazaarAccessToken = sessionStorage.getItem("kv-bazaar-access-token") || "";
 let currentLocation = window.kvLocation.getSaved();
 let usingCurrentLocation = Boolean(currentLocation);
 let locationStatusKey = "locationHelp";
@@ -57,6 +58,13 @@ const radiusSelect = document.querySelector("#search-radius");
 const radiusToggle = document.querySelector("#radius-toggle");
 const radiusMenu = document.querySelector("#radius-menu");
 const radiusOptions = [...document.querySelectorAll("#search-radius-options [data-radius]")];
+const accountButton = document.querySelector("#bazaar-account-button");
+const accountLabel = document.querySelector("#bazaar-account-label");
+const authModal = document.querySelector("#bazaar-auth-modal");
+const connectConfirmation = document.querySelector("#bazaar-connect-confirmation");
+const authStatus = document.querySelector("#bazaar-auth-status");
+const signInPanel = document.querySelector("#bazaar-sign-in");
+const signedInPanel = document.querySelector("#bazaar-signed-in");
 const savedRadius = localStorage.getItem("kv-bazaar-radius");
 if (radiusOptions.some(option => option.dataset.radius === savedRadius)) radiusSelect.value = savedRadius;
 
@@ -67,6 +75,95 @@ function apiUrl(path) {
 function listingPhotoUrl(photo) {
   if (!photo || !/^\/?uploads\//.test(photo)) return photo;
   return new URL(photo, `${apiBaseUrl || window.location.origin}/`).href;
+}
+
+function storeBazaarAccessToken(token) {
+  bazaarAccessToken = String(token || "");
+  if (bazaarAccessToken) sessionStorage.setItem("kv-bazaar-access-token", bazaarAccessToken);
+  else sessionStorage.removeItem("kv-bazaar-access-token");
+}
+
+async function bazaarAccountRequest(path, options = {}) {
+  const headers = { ...(options.body ? { "content-type": "application/json" } : {}), ...options.headers };
+  if (bazaarAccessToken) headers.authorization = `Bearer ${bazaarAccessToken}`;
+  const response = await fetch(apiUrl(path), {
+    ...options,
+    headers,
+    credentials: sameOriginApi ? "same-origin" : "omit"
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401) storeBazaarAccessToken("");
+    throw new Error(result.error || "Could not connect to your account.");
+  }
+  return result;
+}
+
+function updateAccountUi() {
+  const firstName = signedInUser?.name ? signedInUser.name.split(" ")[0] : "Sign in";
+  accountLabel.textContent = firstName;
+  accountButton.setAttribute("aria-label", signedInUser ? `Account: ${firstName}` : "Sign in to Kisaan Bazaar");
+  signInPanel.hidden = Boolean(signedInUser);
+  signedInPanel.hidden = !signedInUser;
+  if (signedInUser) {
+    document.querySelector("#bazaar-connected-name").textContent = `Welcome, ${firstName}`;
+    document.querySelector("#bazaar-connected-detail").textContent = "Your Kisaan Vaani account is connected to Kisaan Bazaar.";
+  }
+}
+
+function applySignedInUser(user) {
+  signedInUser = user;
+  if (user?.language) setLanguage(user.language);
+  if (user?.location && !usingCurrentLocation) document.querySelector("#search-location").value = user.location;
+  updateAccountUi();
+}
+
+function openAuthModal() {
+  connectConfirmation.hidden = true;
+  authStatus.textContent = "";
+  authModal.hidden = false;
+  updateAccountUi();
+  setTimeout(() => (signedInUser ? document.querySelector("#bazaar-manage-account") : document.querySelector("#bazaar-auth-identifier"))?.focus(), 0);
+}
+
+function closeAccountDialogs() {
+  authModal.hidden = true;
+  connectConfirmation.hidden = true;
+}
+
+function startVaaniConnection() {
+  const vaaniBase = vaaniConfig.farmerAppUrl || apiBaseUrl || window.location.origin;
+  const connectionUrl = new URL("/api/auth/bazaar/start", vaaniBase);
+  connectionUrl.searchParams.set("returnTo", `${window.location.origin}/`);
+  window.location.assign(connectionUrl.toString());
+}
+
+async function exchangeVaaniHandoff() {
+  const handoff = new URLSearchParams(window.location.hash.slice(1)).get("kv_handoff");
+  if (!handoff) return false;
+  window.history.replaceState({}, "", `${window.location.pathname}${window.location.search}`);
+  const result = await bazaarAccountRequest("/api/auth/bazaar/exchange", {
+    method: "POST",
+    body: JSON.stringify({ token: handoff })
+  });
+  storeBazaarAccessToken(result.accessToken);
+  applySignedInUser(result.user);
+  return true;
+}
+
+async function loadBazaarAccount() {
+  try {
+    if (await exchangeVaaniHandoff()) return;
+    if (sameOriginApi) {
+      const result = await bazaarAccountRequest("/api/auth/me");
+      if (result.user) applySignedInUser(result.user);
+      return;
+    }
+    if (bazaarAccessToken) applySignedInUser((await bazaarAccountRequest("/api/auth/bazaar/me")).user);
+  } catch (error) {
+    console.warn("Could not restore the Kisaan Bazaar account:", error.message);
+    storeBazaarAccessToken("");
+  }
 }
 
 function translate(key) {
@@ -207,6 +304,28 @@ document.querySelector("#clear-search").addEventListener("click", () => {
   if (!usingCurrentLocation) document.querySelector("#search-location").value = "";
   loadListings();
 });
+document.querySelector("#bazaar-auth-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = event.target.querySelector("button[type=submit]");
+  const values = Object.fromEntries(new FormData(event.target));
+  authStatus.textContent = "";
+  submit.disabled = true;
+  submit.textContent = "Signing in…";
+  try {
+    const result = await bazaarAccountRequest("/api/auth/bazaar/login", {
+      method: "POST",
+      body: JSON.stringify(values)
+    });
+    storeBazaarAccessToken(result.accessToken);
+    applySignedInUser(result.user);
+    event.target.reset();
+  } catch (error) {
+    authStatus.textContent = error.message || "Could not sign in. Please try again.";
+  } finally {
+    submit.disabled = false;
+    submit.textContent = "Sign in";
+  }
+});
 async function setCurrentLocation() {
   locationStatusKey = "locationPrompt";
   updateLocationStatus();
@@ -252,20 +371,19 @@ async function selectLanguage(language) {
   closeLanguageMenu();
   if (!signedInUser) return;
   try {
-    const response = await fetch(apiUrl("/api/profile"), {
-      method: "PATCH",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        name: signedInUser.name,
-        location: signedInUser.location,
-        email: signedInUser.email || "",
-        language
+    const result = sameOriginApi
+      ? await bazaarAccountRequest("/api/profile", {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: signedInUser.name,
+          farmName: signedInUser.farmName,
+          location: signedInUser.location,
+          email: signedInUser.email || "",
+          language
+        })
       })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || translate("error"));
-    signedInUser = result.user;
+      : await bazaarAccountRequest("/api/auth/bazaar/me", { method: "PATCH", body: JSON.stringify({ language }) });
+    applySignedInUser(result.user);
   } catch (error) {
     setLanguage(previousLanguage);
     statusMessage.textContent = error.message || translate("error");
@@ -274,6 +392,37 @@ async function selectLanguage(language) {
 
 document.addEventListener("click", async event => {
   if (!event.target.closest(".radius-control")) closeRadiusMenu();
+  const action = event.target.closest("[data-action]")?.dataset.action;
+  if (event.target.closest("#bazaar-account-button")) {
+    openAuthModal();
+    return;
+  }
+  if (action === "close-bazaar-auth") {
+    closeAccountDialogs();
+    return;
+  }
+  if (action === "confirm-vaani-connect") {
+    authModal.hidden = true;
+    connectConfirmation.hidden = false;
+    document.querySelector("[data-action=start-vaani-connect]").focus();
+    return;
+  }
+  if (action === "cancel-vaani-connect") {
+    connectConfirmation.hidden = true;
+    authModal.hidden = false;
+    return;
+  }
+  if (action === "start-vaani-connect") {
+    startVaaniConnection();
+    return;
+  }
+  if (action === "bazaar-signout") {
+    storeBazaarAccessToken("");
+    signedInUser = null;
+    updateAccountUi();
+    if (sameOriginApi) fetch(apiUrl("/api/auth/logout"), { method: "POST", credentials: "same-origin" });
+    return;
+  }
   const callLink = event.target.closest("[data-copy-phone]");
   if (callLink) {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
@@ -338,6 +487,7 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape") {
     closeLanguageMenu();
     closeRadiusMenu();
+    closeAccountDialogs();
   }
   if (event.target === radiusToggle && event.key === "ArrowDown") {
     event.preventDefault();
@@ -370,23 +520,11 @@ document.addEventListener("keydown", event => {
 async function initializeBazaar() {
   document.querySelector(".brand").href = vaaniConfig.bazaarHomeUrl || (sameOriginApi ? "/bazaar" : "/");
   document.querySelector(".farmer-link").href = vaaniConfig.farmerAppUrl || new URL("/", apiBaseUrl || window.location.origin).href;
+  document.querySelector("#bazaar-manage-account").href = vaaniConfig.farmerAppUrl || new URL("/", apiBaseUrl || window.location.origin).href;
   setLanguage(localStorage.getItem("kv-language") || "en");
   updateLocationStatus(currentLocation ? "locationReady" : "locationPrompt");
-  if (sameOriginApi) {
-    try {
-      const response = await fetch(apiUrl("/api/auth/me"), { credentials: "same-origin" });
-      if (response.ok) {
-        const { user } = await response.json();
-        if (user) {
-          signedInUser = user;
-          setLanguage(user.language);
-          document.querySelector("#search-location").value = usingCurrentLocation ? "" : user.location || "";
-        }
-      }
-    } catch (error) {
-      console.error("Could not load signed-in farmer profile:", error.message);
-    }
-  }
+  updateAccountUi();
+  await loadBazaarAccount();
   const initialLoad = loadListings();
   setCurrentLocation();
   await initialLoad;

@@ -578,6 +578,12 @@ async function api(path, options = {}) {
   if (!response.ok) throw new Error(result.error || t("sessionError"));
   return result;
 }
+function continueToBazaarIfRequested() {
+  const returnTo = new URLSearchParams(window.location.search).get("bazaarReturnTo");
+  if (!returnTo) return false;
+  window.location.assign(`/api/auth/bazaar/start?returnTo=${encodeURIComponent(returnTo)}`);
+  return true;
+}
 async function loadWeather() {
   try {
     const params = state.currentLocation
@@ -956,6 +962,7 @@ async function initialize() {
     state.profile = result.user;
     state.language = result.user.language;
     localStorage.setItem("kv-language", state.language);
+    if (continueToBazaarIfRequested()) return;
     state.loading = false;
     await loadFarmData();
     registerServiceWorker();
@@ -1829,6 +1836,7 @@ document.addEventListener("submit", async event => {
       state.googlePending = null;
       state.googleFlowMessage = "";
       state.loading = false;
+      if (continueToBazaarIfRequested()) return;
       window.history.replaceState({}, "", window.location.pathname);
       await loadFarmData();
       await registerServiceWorker();
@@ -1860,6 +1868,7 @@ document.addEventListener("submit", async event => {
       localStorage.setItem("kv-language", state.language);
       state.loading = false;
       state.briefingLoaded = false;
+      if (continueToBazaarIfRequested()) return;
       await loadFarmData();
       await registerServiceWorker();
       startReminderPolling();

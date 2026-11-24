@@ -219,6 +219,62 @@ test("supports email sign-in and shares farm listings with Kisaan Bazaar", async
   assert.match(await bazaarConfig.text(), /apiBaseUrl: ""/);
 });
 
+test("links a signed-in Kisaan Vaani account to Kisaan Bazaar with a short-lived handoff", async () => {
+  const start = await fetch(`${baseUrl}/api/auth/bazaar/start?returnTo=${encodeURIComponent(`${bazaarOrigin}/`)}`, {
+    redirect: "manual",
+    headers: { cookie }
+  });
+  assert.equal(start.status, 302);
+  const destination = new URL(start.headers.get("location"));
+  assert.equal(destination.origin, bazaarOrigin);
+  const handoff = new URLSearchParams(destination.hash.slice(1)).get("kv_handoff");
+  assert.ok(handoff);
+
+  const exchange = await fetch(`${baseUrl}/api/auth/bazaar/exchange`, {
+    method: "POST",
+    headers: { origin: bazaarOrigin, "content-type": "application/json" },
+    body: JSON.stringify({ token: handoff })
+  });
+  assert.equal(exchange.status, 200);
+  assert.equal(exchange.headers.get("access-control-allow-origin"), bazaarOrigin);
+  const linked = await exchange.json();
+  assert.equal(linked.user.email, "farmer@example.test");
+  assert.ok(linked.accessToken);
+
+  const profile = await fetch(`${baseUrl}/api/auth/bazaar/me`, {
+    headers: { origin: bazaarOrigin, authorization: `Bearer ${linked.accessToken}` }
+  });
+  assert.equal(profile.status, 200);
+  assert.equal((await profile.json()).user.farmName, "Test Farms");
+
+  const languageUpdate = await fetch(`${baseUrl}/api/auth/bazaar/me`, {
+    method: "PATCH",
+    headers: { origin: bazaarOrigin, authorization: `Bearer ${linked.accessToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ language: "hi" })
+  });
+  assert.equal(languageUpdate.status, 200);
+  assert.equal((await languageUpdate.json()).user.language, "hi");
+  await request("/api/profile", { method: "PATCH", body: JSON.stringify({ name: "Test Farmer", farmName: "Test Farms", location: "Anand", language: "en" }) });
+
+  const preflight = await fetch(`${baseUrl}/api/auth/bazaar/me`, {
+    method: "OPTIONS",
+    headers: {
+      origin: bazaarOrigin,
+      "access-control-request-method": "PATCH",
+      "access-control-request-headers": "authorization, content-type"
+    }
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), bazaarOrigin);
+  assert.equal(preflight.headers.get("access-control-allow-methods"), "GET, PATCH, OPTIONS");
+
+  const rejectedReturn = await fetch(`${baseUrl}/api/auth/bazaar/start?returnTo=${encodeURIComponent("https://untrusted.example.test/")}`, {
+    redirect: "manual",
+    headers: { cookie }
+  });
+  assert.equal(rejectedReturn.status, 400);
+});
+
 test("rejects duplicate phone numbers and invalid task input", async () => {
   const duplicate = await request("/api/auth/register", {
     method: "POST",

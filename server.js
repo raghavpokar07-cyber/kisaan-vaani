@@ -328,19 +328,28 @@ function createApp(options = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
+  function bazaarCorsMethods(requestPath) {
+    if (requestPath === "/api/market") return ["GET", "OPTIONS"];
+    if (requestPath === "/api/auth/bazaar/login" || requestPath === "/api/auth/bazaar/exchange") return ["POST", "OPTIONS"];
+    if (requestPath === "/api/auth/bazaar/me") return ["GET", "PATCH", "OPTIONS"];
+    return [];
+  }
   app.use((req, res, next) => {
     const isBazaarOrigin = Boolean(bazaarOrigin) && req.get("Origin") === bazaarOrigin;
-    if (isBazaarOrigin && req.method === "GET" && req.path === "/api/market") {
+    const requestedMethod = String(req.get("Access-Control-Request-Method") || req.method).toUpperCase();
+    const allowedMethods = bazaarCorsMethods(req.path);
+    const isAllowedBazaarRequest = isBazaarOrigin && allowedMethods.includes(requestedMethod);
+    if (isAllowedBazaarRequest) {
       res.set("Access-Control-Allow-Origin", bazaarOrigin);
       res.vary("Origin");
     }
     if (req.method === "OPTIONS" && req.get("Access-Control-Request-Method")) {
-      if (!isBazaarOrigin || req.path !== "/api/market" || req.get("Access-Control-Request-Method") !== "GET") {
+      if (!isAllowedBazaarRequest) {
         return res.sendStatus(403);
       }
       res.set("Access-Control-Allow-Origin", bazaarOrigin);
-      res.set("Access-Control-Allow-Methods", "GET, OPTIONS");
-      res.set("Access-Control-Allow-Headers", "Accept");
+      res.set("Access-Control-Allow-Methods", allowedMethods.join(", "));
+      res.set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type");
       res.set("Access-Control-Max-Age", "600");
       res.vary("Origin");
       return res.sendStatus(204);
@@ -415,18 +424,46 @@ function createApp(options = {}) {
     }
   });
 
-  function authenticate(req, res, next) {
+  function readSessionUser(req, res) {
     const token = req.cookies.kv_session;
-    if (!token) return res.status(401).json({ error: "Sign in to continue." });
+    if (!token) return null;
     try {
-      const payload = jwt.verify(token, secret);
+      const payload = jwt.verify(token, secret, { issuer: "kisaan-vaani" });
       const user = db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(payload.sub);
-      if (!user) return res.status(401).json({ error: "Your session has expired. Sign in again." });
-      req.user = user;
-      next();
+      return user || null;
     } catch {
       res.clearCookie("kv_session", { ...authCookieOptions, maxAge: undefined });
-      return res.status(401).json({ error: "Your session has expired. Sign in again." });
+      return null;
+    }
+  }
+
+  function authenticate(req, res, next) {
+    const user = readSessionUser(req, res);
+    if (!user) return res.status(401).json({ error: "Sign in to continue." });
+    req.user = user;
+    next();
+  }
+
+  function issueBazaarAccessToken(user) {
+    return jwt.sign({ sub: user.id }, secret, {
+      expiresIn: "1d",
+      issuer: "kisaan-vaani-bazaar",
+      audience: "kisaan-bazaar"
+    });
+  }
+
+  function readBazaarUser(req) {
+    const authorization = String(req.get("Authorization") || "");
+    const match = authorization.match(/^Bearer\s+(.+)$/i);
+    if (!match) return null;
+    try {
+      const payload = jwt.verify(match[1], secret, {
+        issuer: "kisaan-vaani-bazaar",
+        audience: "kisaan-bazaar"
+      });
+      return db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(payload.sub) || null;
+    } catch {
+      return null;
     }
   }
 
@@ -436,6 +473,27 @@ function createApp(options = {}) {
   }
 
   const authRouter = express.Router();
+  function parseBazaarReturnTo(value) {
+    if (!bazaarOrigin || typeof value !== "string") return null;
+    try {
+      const parsed = new URL(value);
+      if (parsed.origin !== bazaarOrigin || parsed.username || parsed.password) return null;
+      return `${parsed.origin}/`;
+    } catch {
+      return null;
+    }
+  }
+
+  function sendBazaarHandoff(res, returnTo, user) {
+    const handoff = jwt.sign({ sub: user.id }, secret, {
+      expiresIn: "5m",
+      issuer: "kisaan-vaani-bazaar-handoff",
+      audience: "kisaan-bazaar"
+    });
+    const destination = new URL(returnTo);
+    destination.hash = new URLSearchParams({ kv_handoff: handoff }).toString();
+    res.redirect(destination.toString());
+  }
   const googleCookieOptions = { ...authCookieOptions, path: "/api/auth/google", maxAge: 10 * 60 * 1000 };
   function clearGoogleCookies(res) {
     res.clearCookie("kv_google_state", { ...googleCookieOptions, maxAge: undefined });
@@ -606,6 +664,51 @@ function createApp(options = {}) {
   authRouter.get("/me", (req, res) => {
     if (!req.cookies.kv_session) return res.json({ user: null });
     authenticate(req, res, () => res.json({ user: publicUser(req.user) }));
+  });
+  authRouter.get("/bazaar/start", (req, res) => {
+    const returnTo = parseBazaarReturnTo(req.query.returnTo);
+    if (!returnTo) return res.status(400).send("Invalid Kisaan Bazaar return address.");
+    const user = readSessionUser(req, res);
+    if (!user) return res.redirect(`/?bazaarReturnTo=${encodeURIComponent(returnTo)}`);
+    return sendBazaarHandoff(res, returnTo, user);
+  });
+  authRouter.post("/bazaar/login", authLimiter, (req, res) => {
+    const identifier = String(req.body.identifier || req.body.phone || "").trim();
+    const isEmail = identifier.includes("@");
+    const login = isEmail ? identifier.toLowerCase() : normalizePhone(identifier);
+    const password = String(req.body.password || "");
+    const user = db.prepare(`SELECT * FROM users WHERE ${isEmail ? "email" : "phone"} = ?`).get(login);
+    if (!user || !bcrypt.compareSync(password, user.password_hash)) return res.status(401).json({ error: "Phone/email or password is incorrect." });
+    issueSession(res, user);
+    res.json({ user: publicUser(user), accessToken: issueBazaarAccessToken(user) });
+  });
+  authRouter.post("/bazaar/exchange", authLimiter, (req, res) => {
+    const handoff = String(req.body.token || "");
+    try {
+      const payload = jwt.verify(handoff, secret, {
+        issuer: "kisaan-vaani-bazaar-handoff",
+        audience: "kisaan-bazaar"
+      });
+      const user = db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(payload.sub);
+      if (!user) return res.status(401).json({ error: "Your Kisaan Vaani session has expired. Sign in again." });
+      return res.json({ user: publicUser(user), accessToken: issueBazaarAccessToken(user) });
+    } catch {
+      return res.status(401).json({ error: "This Kisaan Vaani connection request has expired. Please try again." });
+    }
+  });
+  authRouter.get("/bazaar/me", (req, res) => {
+    const user = readBazaarUser(req);
+    if (!user) return res.status(401).json({ error: "Sign in to Kisaan Bazaar to continue." });
+    res.json({ user: publicUser(user) });
+  });
+  authRouter.patch("/bazaar/me", (req, res) => {
+    const user = readBazaarUser(req);
+    if (!user) return res.status(401).json({ error: "Sign in to Kisaan Bazaar to continue." });
+    const language = String(req.body.language || user.language);
+    if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
+    db.prepare("UPDATE users SET language = ? WHERE id = ?").run(language, user.id);
+    const updated = db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(user.id);
+    res.json({ user: publicUser(updated) });
   });
   app.use("/api/auth", authRouter);
 

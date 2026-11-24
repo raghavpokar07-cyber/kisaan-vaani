@@ -40,6 +40,9 @@
             <p id="bazaar-language-empty" class="language-empty" hidden>No languages found.</p>
           </div>
         </div>
+        <button id="bazaar-account-button" class="account-button" type="button" aria-haspopup="dialog" aria-controls="bazaar-auth-modal">
+          <span class="material-symbols-rounded" aria-hidden="true">account_circle</span><span id="bazaar-account-label">Sign in</span>
+        </button>
         <a class="farmer-link" href="/"><span class="material-symbols-rounded" aria-hidden="true">agriculture</span><span id="farmer-link-label">Farmer app</span></a>
       </div>
     </header>
@@ -88,6 +91,47 @@
       <section id="produce-list" class="produce-grid" aria-live="polite"></section>
       <p class="market-note"><span class="material-symbols-rounded" aria-hidden="true">info</span><span id="market-note">Check the final price and availability with the farmer before travelling.</span></p>
     </main>
+    <div id="bazaar-auth-modal" class="bazaar-modal" role="dialog" aria-modal="true" aria-labelledby="bazaar-auth-title" hidden>
+      <div class="bazaar-modal-card">
+        <button class="modal-close" type="button" data-action="close-bazaar-auth" aria-label="Close sign in"><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
+        <div class="vaani-connect-card" aria-label="Kisaan Vaani account">
+          <span class="vaani-leaf" aria-hidden="true"></span>
+          <span><strong>Kisaan<span>Vaani</span></strong><small>Your Farm. Our Care.</small></span>
+        </div>
+        <section id="bazaar-signed-in" hidden>
+          <span class="auth-kicker">CONNECTED ACCOUNT</span>
+          <h2 id="bazaar-connected-name">Welcome</h2>
+          <p id="bazaar-connected-detail">Your Kisaan Vaani account is connected to Kisaan Bazaar.</p>
+          <a id="bazaar-manage-account" class="primary-button" href="/">Open Kisaan Vaani</a>
+          <button class="text-button auth-signout" type="button" data-action="bazaar-signout">Sign out of Bazaar</button>
+        </section>
+        <section id="bazaar-sign-in">
+          <span class="auth-kicker">ONE ACCOUNT, TWO APPS</span>
+          <h2 id="bazaar-auth-title">Sign in to Kisaan Bazaar</h2>
+          <p>Use the phone number or email and password from your Kisaan Vaani account.</p>
+          <form id="bazaar-auth-form" class="bazaar-auth-form">
+            <label for="bazaar-auth-identifier">Phone number or email</label>
+            <input id="bazaar-auth-identifier" name="identifier" autocomplete="username" required>
+            <label for="bazaar-auth-password">Password</label>
+            <input id="bazaar-auth-password" name="password" type="password" autocomplete="current-password" minlength="8" required>
+            <button class="primary-button" type="submit">Sign in</button>
+          </form>
+          <div class="auth-divider"><span>or</span></div>
+          <button class="vaani-connect-button" type="button" data-action="confirm-vaani-connect"><span class="material-symbols-rounded" aria-hidden="true">link</span>Connect Kisaan Vaani</button>
+          <p class="auth-helper">New here? Create one account in Kisaan Vaani, then it will work here too.</p>
+        </section>
+        <p id="bazaar-auth-status" class="auth-status" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+    <div id="bazaar-connect-confirmation" class="bazaar-modal" role="dialog" aria-modal="true" aria-labelledby="bazaar-connect-title" hidden>
+      <div class="bazaar-modal-card confirmation-card">
+        <span class="confirmation-icon material-symbols-rounded" aria-hidden="true">link</span>
+        <span class="auth-kicker">CONNECT ACCOUNT</span>
+        <h2 id="bazaar-connect-title">Connect Kisaan Vaani?</h2>
+        <p>We’ll securely bring your name, location and language preferences into Kisaan Bazaar. You will sign in on Kisaan Vaani first if needed.</p>
+        <div class="confirmation-actions"><button class="secondary-button" type="button" data-action="cancel-vaani-connect">Cancel</button><button class="primary-button" type="button" data-action="start-vaani-connect">Connect account</button></div>
+      </div>
+    </div>
     <footer><span>Kisaan Bazaar</span><span id="footer-note">Local produce, direct farmer contact</span></footer>
     <script src="/bazaar-config.js"></script>
     <script src="/location-service.js"></script>
