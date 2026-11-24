@@ -211,12 +211,9 @@ test("supports email sign-in and shares farm listings with Kisaan Bazaar", async
   });
   assert.equal(markAvailable.status, 200);
 
-  const bazaarPage = await request("/bazaar");
-  assert.equal(bazaarPage.status, 200);
-  assert.match(await bazaarPage.text(), /Kisaan Bazaar/);
-  const bazaarConfig = await request("/bazaar-config.js");
-  assert.equal(bazaarConfig.status, 200);
-  assert.match(await bazaarConfig.text(), /apiBaseUrl: ""/);
+  const bazaarPage = await fetch(`${baseUrl}/bazaar`, { redirect: "manual" });
+  assert.equal(bazaarPage.status, 302);
+  assert.equal(bazaarPage.headers.get("location"), bazaarOrigin);
 });
 
 test("links a signed-in Kisaan Vaani account to Kisaan Bazaar with a short-lived handoff", async () => {

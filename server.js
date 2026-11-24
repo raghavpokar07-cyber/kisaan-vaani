@@ -1283,17 +1283,11 @@ function createApp(options = {}) {
   });
 
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
-  app.get("/", (_req, res) => res.sendFile(path.join(ROOT, "index.html")));
-  app.get("/bazaar", (_req, res) => res.sendFile(path.join(ROOT, "bazaar.html")));
-  app.get("/styles.css", (_req, res) => res.sendFile(path.join(ROOT, "styles.css")));
-  app.get("/app.js", (_req, res) => res.sendFile(path.join(ROOT, "app.js")));
-  app.get("/location-service.js", (_req, res) => res.sendFile(path.join(ROOT, "location-service.js")));
-  app.get("/market-localization.js", (_req, res) => res.sendFile(path.join(ROOT, "market-localization.js")));
-  app.get("/bazaar.css", (_req, res) => res.sendFile(path.join(ROOT, "bazaar.css")));
-  app.get("/bazaar.js", (_req, res) => res.sendFile(path.join(ROOT, "bazaar.js")));
-  app.get("/bazaar-config.js", (_req, res) => res.sendFile(path.join(ROOT, "bazaar-config.js")));
-  app.get("/service-worker.js", (_req, res) => res.sendFile(path.join(ROOT, "service-worker.js")));
-  app.use("/assets", express.static(path.join(ROOT, "assets"), { index: false, maxAge: "7d" }));
+  app.get("/", (_req, res) => res.json({ status: "ok", service: "Kisaan Vaani API" }));
+  app.get("/bazaar", (_req, res) => {
+    if (bazaarOrigin) return res.redirect(bazaarOrigin);
+    res.status(404).send("Kisaan Bazaar frontend is not configured.");
+  });
   app.use("/uploads", (_req, res, next) => {
     res.set("Cross-Origin-Resource-Policy", "cross-origin");
     next();
