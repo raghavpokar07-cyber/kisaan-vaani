@@ -1,0 +1,20 @@
+[
+  {
+    "title": "Check local weather before irrigation",
+    "content": "Rainfall forecasts are uncertain and vary by location. Check the latest local forecast and inspect soil moisture and crop growth stage before changing irrigation. Do not rely on a sample forecast for a field decision.",
+    "source_name": "India Meteorological Department",
+    "source_url": "https://mausam.imd.gov.in/"
+  },
+  {
+    "title": "Use soil-test based fertilizer guidance",
+    "content": "Fertilizer needs depend on the crop, soil test, location, and growth stage. Use a current soil test and locally applicable recommendations; do not infer a fertilizer dose from crop name alone.",
+    "source_name": "Soil Health Card Portal, Government of India",
+    "source_url": "https://soilhealth.dac.gov.in/"
+  },
+  {
+    "title": "Confirm crop symptoms before treatment",
+    "content": "A leaf symptom alone may have several causes. Confirm the crop, growth stage, affected plant parts, symptom spread, and recent weather. Follow registered product labels and seek a local Krishi Vigyan Kendra or agricultural extension expert for diagnosis. Do not mix or apply pesticides based only on an unverified online suggestion.",
+    "source_name": "Indian Council of Agricultural Research",
+    "source_url": "https://icar.org.in/"
+  }
+]
