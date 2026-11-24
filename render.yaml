@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: kisaan-vaani-api
+    runtime: node
+    plan: starter
+    region: singapore
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: kisaan-vaani-data
+      mountPath: /opt/render/project/src/data/uploads
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_PATH
+        value: /opt/render/project/src/data/uploads/kisaan-vaani.sqlite
+      - key: JWT_SECRET
+        generateValue: true
+      - key: BAZAAR_ORIGIN
+        value: https://kisaan-bazaar-raghavpokar07.vercel.app
