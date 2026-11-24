@@ -306,6 +306,7 @@ function createApp(options = {}) {
   const db = options.db || openDatabase(process.env.DATABASE_PATH || path.join(ROOT, "data", "kisaan-vaani.sqlite"));
   initializeDatabase(db);
   seedKnowledge(db);
+  const weatherCache = new Map();
 
   const bazaarOrigin = String(options.bazaarOrigin ?? process.env.BAZAAR_ORIGIN ?? "").trim();
   if (bazaarOrigin) {
@@ -1009,7 +1010,7 @@ function createApp(options = {}) {
     res.status(204).end();
   });
 
-  app.get("/api/weather", async (req, res, next) => {
+  app.get("/api/weather", async (req, res) => {
     const location = String(req.query.location || "").trim();
     const hasLatitude = req.query.latitude !== undefined && String(req.query.latitude).trim() !== "";
     const hasLongitude = req.query.longitude !== undefined && String(req.query.longitude).trim() !== "";
@@ -1021,41 +1022,109 @@ function createApp(options = {}) {
       return res.status(400).json({ error: "Provide valid latitude and longitude coordinates." });
     }
     if (!hasCoordinates && (location.length < 2 || location.length > 120)) return res.status(400).json({ error: "Provide a village, town, or district for weather." });
+    const cacheKey = hasCoordinates
+      ? `coordinates:${latitude.toFixed(4)},${longitude.toFixed(4)}`
+      : `location:${location.toLocaleLowerCase()}`;
+    const cached = weatherCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return res.json(cached.value);
+
     try {
-      const timeout = Number(process.env.OPEN_METEO_TIMEOUT_MS) || 8000;
+      const timeout = Number(process.env.WEATHER_TIMEOUT_MS || process.env.OPEN_METEO_TIMEOUT_MS) || 8000;
       let place;
       if (hasCoordinates) {
         place = { name: "", admin1: "", country: "", latitude, longitude };
       } else {
-        const geocodeUrl = new URL("https://geocoding-api.open-meteo.com/v1/search");
-        geocodeUrl.search = new URLSearchParams({ name: location, count: "1", language: "en", format: "json" }).toString();
-        const geocodeResponse = await fetch(geocodeUrl, { signal: AbortSignal.timeout(timeout) });
+        const geocodeUrl = new URL("https://nominatim.openstreetmap.org/search");
+        geocodeUrl.search = new URLSearchParams({ q: location, format: "jsonv2", limit: "1", addressdetails: "1" }).toString();
+        const geocodeResponse = await fetch(geocodeUrl, {
+          headers: { "user-agent": "KisaanVaani/1.0 (+https://github.com/raghavpokar07-cyber/kisaan-vaani)", accept: "application/json" },
+          signal: AbortSignal.timeout(timeout)
+        });
         if (!geocodeResponse.ok) throw new Error(`Weather location lookup failed (${geocodeResponse.status}).`);
-        const geocode = await geocodeResponse.json();
-        place = geocode.results && geocode.results[0];
-        if (!place) return res.status(404).json({ error: "Could not find that place. Check the spelling and try a nearby town." });
+        const [match] = await geocodeResponse.json();
+        if (!match || !Number.isFinite(Number(match.lat)) || !Number.isFinite(Number(match.lon))) {
+          return res.status(404).json({ error: "Could not find that place. Check the spelling and try a nearby town." });
+        }
+        const address = match.address || {};
+        place = {
+          name: match.name || location,
+          admin1: address.state || address.state_district || address.county || "",
+          country: address.country || "",
+          latitude: Number(match.lat),
+          longitude: Number(match.lon)
+        };
       }
-      const forecastUrl = new URL("https://api.open-meteo.com/v1/forecast");
+      const forecastUrl = new URL("https://api.met.no/weatherapi/locationforecast/2.0/compact");
       forecastUrl.search = new URLSearchParams({
-        latitude: String(place.latitude),
-        longitude: String(place.longitude),
-        current: "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",
-        daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
-        forecast_days: "4",
-        timezone: "auto"
+        lat: Number(place.latitude).toFixed(4),
+        lon: Number(place.longitude).toFixed(4)
       }).toString();
-      const forecastResponse = await fetch(forecastUrl, { signal: AbortSignal.timeout(timeout) });
+      const forecastResponse = await fetch(forecastUrl, {
+        headers: { "user-agent": "KisaanVaani/1.0 (+https://github.com/raghavpokar07-cyber/kisaan-vaani)", accept: "application/json" },
+        signal: AbortSignal.timeout(timeout)
+      });
       if (!forecastResponse.ok) throw new Error(`Weather provider failed (${forecastResponse.status}).`);
       const forecast = await forecastResponse.json();
-      res.json({
+      const timeSeries = forecast?.properties?.timeseries;
+      if (!Array.isArray(timeSeries) || !timeSeries.length) throw new Error("Weather provider returned no forecast data.");
+      const weatherCode = symbol => {
+        const value = String(symbol || "").toLowerCase();
+        if (value.includes("thunder")) return 95;
+        if (value.includes("snow")) return value.includes("showers") ? 85 : 71;
+        if (value.includes("sleet")) return 66;
+        if (value.includes("rain")) return value.includes("showers") ? 80 : value.includes("heavy") ? 65 : value.includes("light") ? 61 : 63;
+        if (value.includes("fog")) return 45;
+        if (value.includes("partlycloudy")) return 2;
+        if (value.includes("cloudy")) return 3;
+        return 0;
+      };
+      const currentEntry = timeSeries.reduce((closest, entry) => (
+        Math.abs(new Date(entry.time) - Date.now()) < Math.abs(new Date(closest.time) - Date.now()) ? entry : closest
+      ));
+      const currentDetails = currentEntry.data?.instant?.details || {};
+      const currentSymbol = currentEntry.data?.next_1_hours?.summary?.symbol_code
+        || currentEntry.data?.next_6_hours?.summary?.symbol_code
+        || currentEntry.data?.next_12_hours?.summary?.symbol_code;
+      const days = new Map();
+      for (const entry of timeSeries) {
+        const day = entry.time.slice(0, 10);
+        if (!days.has(day) && days.size >= 4) break;
+        if (!days.has(day)) days.set(day, { temperatures: [], code: null });
+        const bucket = days.get(day);
+        const temperature = Number(entry.data?.instant?.details?.air_temperature);
+        if (Number.isFinite(temperature)) bucket.temperatures.push(temperature);
+        if (bucket.code === null) {
+          const symbol = entry.data?.next_6_hours?.summary?.symbol_code || entry.data?.next_1_hours?.summary?.symbol_code || entry.data?.next_12_hours?.summary?.symbol_code;
+          bucket.code = weatherCode(symbol);
+        }
+      }
+      const daily = [...days.entries()].slice(0, 4);
+      const value = {
         location: { name: place.name, admin1: place.admin1, country: place.country, latitude: place.latitude, longitude: place.longitude },
-        current: forecast.current,
-        daily: forecast.daily,
-        timezone: forecast.timezone,
-        source: "Open-Meteo"
-      });
+        current: {
+          time: currentEntry.time,
+          temperature_2m: Number(currentDetails.air_temperature),
+          relative_humidity_2m: Number(currentDetails.relative_humidity),
+          apparent_temperature: Number(currentDetails.apparent_air_temperature ?? currentDetails.air_temperature),
+          precipitation: Number(currentEntry.data?.next_1_hours?.details?.precipitation_amount || 0),
+          weather_code: weatherCode(currentSymbol),
+          wind_speed_10m: Number(currentDetails.wind_speed)
+        },
+        daily: {
+          time: daily.map(([day]) => day),
+          weather_code: daily.map(([, day]) => day.code ?? 0),
+          temperature_2m_max: daily.map(([, day]) => Math.max(...day.temperatures)),
+          temperature_2m_min: daily.map(([, day]) => Math.min(...day.temperatures)),
+          precipitation_probability_max: daily.map(() => null)
+        },
+        timezone: "UTC",
+        source: "MET Norway"
+      };
+      weatherCache.set(cacheKey, { value, expiresAt: Date.now() + 3 * 60 * 60 * 1000 });
+      res.json(value);
     } catch (error) {
-      next(error);
+      console.warn("Weather lookup failed:", error.message);
+      res.status(502).json({ error: "Live weather is temporarily unavailable. Please try again shortly." });
     }
   });
 

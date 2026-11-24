@@ -1125,7 +1125,7 @@ function renderHome() {
     <article class="info-card"><div class="section-heading" style="margin:0 0 12px"><h3>${t("reminders")}</h3><button class="text-button" data-page="tasks">${t("seeAllButton")} →</button></div><div class="task-preview">${state.tasks.slice(0, 2).map(task => taskRow(task)).join("")}</div></article>
   </section>
   ${state.briefing ? `<article class="guidance-card"><div>${icon("volunteer_activism")}<strong>${t("briefingTitle")}</strong></div><p>${escapeHtml(state.briefing)}</p></article>` : ""}
-  <p class="demo-note">${state.weather ? `Open-Meteo · ${new Date(state.weather.current.time).toLocaleTimeString(dateLocales[state.language], { hour: "numeric", minute: "2-digit" })}` : t("weatherUnavailable")}</p>`;
+  <p class="demo-note">${state.weather ? `${escapeHtml(state.weather.source || "Weather")} · ${new Date(state.weather.current.time).toLocaleTimeString(dateLocales[state.language], { hour: "numeric", minute: "2-digit" })}` : t("weatherUnavailable")}</p>`;
 }
 function renderCrops() {
   const content = state.crops.length
@@ -1151,7 +1151,7 @@ function renderWeather() {
   <section class="weather-banner">${icon(weatherIcon(current.weather_code), "big-weather")}<div><span class="eyebrow">${escapeHtml(placeName)} · ${t("today")}</span><h2>${Math.round(current.temperature_2m)}° <span style="font-size:15px;font-weight:500">${escapeHtml(weatherCondition(current.weather_code))}</span></h2><p>${t("feelsLikeLabel")} ${Math.round(current.apparent_temperature)}° · ${t("humidityLabel")} ${Math.round(current.relative_humidity_2m)}% · ${t("windLabel")} ${Math.round(current.wind_speed_10m)} km/h</p></div></section>
   <article class="content-card"><h3>${t("forecastTitle")}</h3><div class="forecast-grid">${days}</div>
   ${weather.daily.precipitation_probability_max[1] >= 40 ? `<p class="weather-warning">${icon("water_drop")} ${t("weatherRainAdvice")}</p>` : ""}</article>
-  <p class="demo-note">Open-Meteo · ${new Date(current.time).toLocaleString(dateLocales[state.language])}</p>`;
+  <p class="demo-note">${escapeHtml(weather.source || "Weather")} · ${new Date(current.time).toLocaleString(dateLocales[state.language])}</p>`;
 }
 function renderTasks() {
   return `<div class="page-title"><div><span class="eyebrow">${t("dailyChecklistLabel")}</span><h1>${t("tasksTitle")}</h1><p>${t("tasksSub")}</p></div></div>

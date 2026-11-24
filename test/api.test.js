@@ -242,6 +242,51 @@ test("supports email sign-in and shares farm listings with Kisaan Bazaar", async
   assert.equal(bazaarPage.headers.get("location"), bazaarOrigin);
 });
 
+test("returns a cached MET Norway forecast when Open-Meteo is unavailable", async () => {
+  const originalFetch = global.fetch;
+  let providerRequests = 0;
+  global.fetch = async (url, options) => {
+    const target = String(url);
+    if (target.startsWith(baseUrl)) return originalFetch(url, options);
+    providerRequests += 1;
+    assert.match(options.headers["user-agent"], /KisaanVaani/);
+    if (target.startsWith("https://nominatim.openstreetmap.org/")) {
+      return new Response(JSON.stringify([{
+        name: "Anand",
+        lat: "22.5645",
+        lon: "72.9289",
+        address: { state: "Gujarat", country: "India" }
+      }]), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (target.startsWith("https://api.met.no/")) {
+      return new Response(JSON.stringify({
+        properties: {
+          timeseries: [
+            { time: "2026-11-24T20:00:00Z", data: { instant: { details: { air_temperature: 24, relative_humidity: 55, wind_speed: 9 } }, next_1_hours: { summary: { symbol_code: "partlycloudy_day" }, details: { precipitation_amount: 0 } } } },
+            { time: "2026-11-25T20:00:00Z", data: { instant: { details: { air_temperature: 27, relative_humidity: 48, wind_speed: 11 } }, next_6_hours: { summary: { symbol_code: "lightrain" }, details: { precipitation_amount: 1 } } } }
+          ]
+        }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    throw new Error(`Unexpected weather request: ${target}`);
+  };
+  try {
+    const weather = await request("/api/weather?location=Anand");
+    assert.equal(weather.status, 200);
+    const forecast = await weather.json();
+    assert.equal(forecast.source, "MET Norway");
+    assert.equal(forecast.location.name, "Anand");
+    assert.ok([24, 27].includes(forecast.current.temperature_2m));
+    assert.deepEqual(forecast.daily.weather_code, [2, 61]);
+
+    const cached = await request("/api/weather?location=Anand");
+    assert.equal(cached.status, 200);
+    assert.equal(providerRequests, 2);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test("links a signed-in Kisaan Vaani account to Kisaan Bazaar with a short-lived handoff", async () => {
   const start = await fetch(`${baseUrl}/api/auth/bazaar/start?returnTo=${encodeURIComponent(`${bazaarOrigin}/`)}`, {
     redirect: "manual",
