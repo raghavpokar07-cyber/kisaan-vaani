@@ -1,0 +1,10 @@
+/*
+!.vercelignore
+!vercel.json
+!index.html
+!app.js
+!styles.css
+!location-service.js
+!market-localization.js
+!service-worker.js
+!assets
