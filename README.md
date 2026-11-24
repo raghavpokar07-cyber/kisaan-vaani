@@ -2,8 +2,8 @@
 
 ## Repository layout
 
-- **Kisaan Vaani** contains the farmer app and the shared Express API, including marketplace endpoints.
-- **Kisaan Bazaar** contains the buyer-facing storefront source. It currently uses same-origin API and asset paths and is served by Kisaan Vaani at `/bazaar`; hosting it on a separate domain needs an API URL, credentialed CORS, and cookie configuration.
+- **Kisaan Vaani** contains the farmer app and shared Express API, including marketplace endpoints. It retains an integrated storefront copy served at `/bazaar` for the current combined deployment.
+- **Kisaan Bazaar** ([repository](https://github.com/raghavpokar07-cyber/kisaan-bazaar)) separately tracks the buyer-facing storefront source. It currently uses same-origin API and asset paths; hosting it on a separate domain needs an API URL, credentialed CORS, and cookie configuration.
 
 ## Run locally
 
