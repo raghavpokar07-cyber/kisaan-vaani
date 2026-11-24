@@ -1187,7 +1187,7 @@ function renderMarket() {
   const myListings = state.ownListings.length
     ? `<section class="owner-listings"><div class="section-heading"><h2>${t("myListings")}</h2></div><div class="listing-manager">${state.ownListings.map(renderOwnerListing).join("")}</div></section>`
     : "";
-  return `<div class="page-title"><div><span class="eyebrow">${t("marketEyebrow")}</span><h1>${t("marketTitle")}</h1><p>${t("marketSub")}</p></div><div class="page-actions"><a class="secondary-button" href="/bazaar">${icon("storefront")} ${t("bazaarLink")}</a><button class="primary-button" data-action="add-listing">${t("listProduce")}</button></div></div>
+  return `<div class="page-title"><div><span class="eyebrow">${t("marketEyebrow")}</span><h1>${t("marketTitle")}</h1><p>${t("marketSub")}</p></div><div class="page-actions"><a class="secondary-button" href="https://kisaan-bazaar-raghavpokar07.vercel.app">${icon("storefront")} ${t("bazaarLink")}</a><button class="primary-button" data-action="add-listing">${t("listProduce")}</button></div></div>
   <div class="market-toolbar"><input class="search-input" id="market-search" value="${escapeHtml(state.query)}" placeholder="${escapeHtml(t("search"))}" aria-label="${escapeHtml(t("search"))}"><button class="secondary-button" data-action="set-location">${icon("location_on")} ${t("nearbyButton")}</button></div>
   ${products.length ? `<div class="produce-grid">${products.map(item => {
     const location = item.location || state.profile.location;
