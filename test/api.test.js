@@ -125,6 +125,32 @@ test("generates crop-linked daily tasks only after crops are registered", async 
   });
 });
 
+test("lets a signed-in farmer change language repeatedly, persists it, and resets to English on logout", async () => {
+  for (const language of ["hi", "gu", "ta"]) {
+    const update = await request("/api/profile/language", {
+      method: "PATCH",
+      body: JSON.stringify({ language })
+    });
+    assert.equal(update.status, 200);
+    assert.equal((await update.json()).user.language, language);
+  }
+
+  const persistedSession = await request("/api/auth/me");
+  assert.equal((await persistedSession.json()).user.language, "ta");
+
+  const logout = await request("/api/auth/logout", { method: "POST" });
+  assert.equal(logout.status, 204);
+  cookie = "";
+
+  const login = await request("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ identifier: "farmer@example.test", password: "farmer-pass-2026" })
+  });
+  assert.equal(login.status, 200);
+  cookie = login.headers.get("set-cookie").split(";")[0];
+  assert.equal((await login.json()).user.language, "en");
+});
+
 test("supports email sign-in and shares farm listings with Kisaan Bazaar", async () => {
   const login = await request("/api/auth/login", {
     method: "POST",

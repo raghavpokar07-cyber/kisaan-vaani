@@ -1596,11 +1596,12 @@ document.addEventListener("click", async event => {
       state.language = language;
       localStorage.setItem("kv-language", language);
       if (state.user) {
-        const result = await api("/profile", {
+        const result = await api("/profile/language", {
           method: "PATCH",
-          body: JSON.stringify({ ...state.profile, language })
+          body: JSON.stringify({ language })
         });
         state.profile = result.user;
+        state.user = result.user;
       }
       document.querySelector("#language-menu").hidden = true;
       document.querySelector("#language-toggle").setAttribute("aria-expanded", "false");
@@ -1656,8 +1657,10 @@ document.addEventListener("click", async event => {
       return;
     }
     if (state.reminderTimer) clearInterval(state.reminderTimer);
+    state.language = "en";
+    localStorage.setItem("kv-language", "en");
     state.user = null;
-    state.profile = { name: "", location: "", phone: "", email: "", language: state.language };
+    state.profile = { name: "", farmName: "", location: "", phone: "", email: "", language: "en" };
     state.crops = [];
     state.tasks = [];
     state.listings = [];

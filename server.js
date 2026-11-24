@@ -657,7 +657,9 @@ function createApp(options = {}) {
     issueSession(res, user);
     res.json({ user: publicUser(user) });
   });
-  authRouter.post("/logout", (_req, res) => {
+  authRouter.post("/logout", (req, res) => {
+    const user = readSessionUser(req, res);
+    if (user) db.prepare("UPDATE users SET language = 'en' WHERE id = ?").run(user.id);
     res.clearCookie("kv_session", { ...authCookieOptions, maxAge: undefined });
     res.status(204).end();
   });
@@ -713,6 +715,13 @@ function createApp(options = {}) {
   app.use("/api/auth", authRouter);
 
   app.get("/api/profile", authenticate, (req, res) => res.json({ user: publicUser(req.user) }));
+  app.patch("/api/profile/language", authenticate, (req, res) => {
+    const language = String(req.body.language || "");
+    if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
+    db.prepare("UPDATE users SET language = ? WHERE id = ?").run(language, req.user.id);
+    const user = db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(req.user.id);
+    res.json({ user: publicUser(user) });
+  });
   app.patch("/api/profile", authenticate, (req, res) => {
     const name = String(req.body.name || "").trim();
     const farmName = String(req.body.farmName ?? req.user.farm_name ?? "").trim();
