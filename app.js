@@ -377,43 +377,23 @@ const weatherTranslations = {
 };
 Object.entries(weatherTranslations).forEach(([language, values]) => Object.assign(translations[language], values));
 const authTranslations = {
-  en: { yourFarm: "YOUR FARM", authTitle: "Welcome to Kisaan Vaani", authIntro: "Sign in or create a farmer account to save your crops, tasks and produce listings.", authName: "Farmer name", authPhone: "Phone number", authPassword: "Password", authLocation: "Village or district", authCreate: "Create account", authSignIn: "Sign in", authToLogin: "Already registered? Sign in", authToRegister: "New here? Create an account", authPasswordHint: "At least 8 characters", signOut: "Sign out", sessionError: "Could not connect. Check your internet and try again.", authLanguage: "Choose your language" },
-  gu: { yourFarm: "તમારું ખેતર", authTitle: "કિસાન વાણીમાં આપનું સ્વાગત છે", authIntro: "તમારા પાક, કામ અને પેદાશ સાચવવા ખેડૂત ખાતું બનાવો અથવા પ્રવેશ કરો.", authName: "ખેડૂતનું નામ", authPhone: "ફોન નંબર", authPassword: "પાસવર્ડ", authLocation: "ગામ અથવા જિલ્લો", authCreate: "ખાતું બનાવો", authSignIn: "પ્રવેશ કરો", authToLogin: "પહેલેથી ખાતું છે? પ્રવેશ કરો", authToRegister: "નવા છો? ખાતું બનાવો", authPasswordHint: "ઓછામાં ઓછા 8 અક્ષર", signOut: "બહાર નીકળો", sessionError: "જોડાણ થઈ શક્યું નથી. ઇન્ટરનેટ તપાસીને ફરી પ્રયાસ કરો.", authLanguage: "તમારી ભાષા પસંદ કરો" },
-  hi: { yourFarm: "आपका खेत", authTitle: "किसान वाणी में आपका स्वागत है", authIntro: "अपनी फसलें, काम और उपज सहेजने के लिए किसान खाता बनाएँ या साइन इन करें।", authName: "किसान का नाम", authPhone: "फ़ोन नंबर", authPassword: "पासवर्ड", authLocation: "गाँव या ज़िला", authCreate: "खाता बनाएँ", authSignIn: "साइन इन करें", authToLogin: "पहले से खाता है? साइन इन करें", authToRegister: "नए हैं? खाता बनाएँ", authPasswordHint: "कम से कम 8 अक्षर", signOut: "साइन आउट", sessionError: "कनेक्शन नहीं हो पाया। इंटरनेट जाँचकर फिर कोशिश करें।", authLanguage: "अपनी भाषा चुनें" },
-  mr: { yourFarm: "तुमचे शेत", authTitle: "किसान वाणीमध्ये तुमचे स्वागत आहे", authIntro: "तुमची पिके, कामे आणि शेतमाल जतन करण्यासाठी खाते तयार करा किंवा प्रवेश करा.", authName: "शेतकऱ्याचे नाव", authPhone: "फोन क्रमांक", authPassword: "पासवर्ड", authLocation: "गाव किंवा जिल्हा", authCreate: "खाते तयार करा", authSignIn: "प्रवेश करा", authToLogin: "आधीच खाते आहे? प्रवेश करा", authToRegister: "नवीन आहात? खाते तयार करा", authPasswordHint: "किमान 8 अक्षरे", signOut: "बाहेर पडा", sessionError: "जोडणी झाली नाही. इंटरनेट तपासून पुन्हा प्रयत्न करा.", authLanguage: "तुमची भाषा निवडा" },
-  pa: { yourFarm: "ਤੁਹਾਡਾ ਖੇਤ", authTitle: "ਕਿਸਾਨ ਵਾਣੀ ਵਿੱਚ ਜੀ ਆਇਆਂ ਨੂੰ", authIntro: "ਆਪਣੀਆਂ ਫ਼ਸਲਾਂ, ਕੰਮ ਅਤੇ ਪੈਦਾਵਾਰ ਸੰਭਾਲਣ ਲਈ ਖਾਤਾ ਬਣਾਓ ਜਾਂ ਸਾਈਨ ਇਨ ਕਰੋ।", authName: "ਕਿਸਾਨ ਦਾ ਨਾਮ", authPhone: "ਫ਼ੋਨ ਨੰਬਰ", authPassword: "ਪਾਸਵਰਡ", authLocation: "ਪਿੰਡ ਜਾਂ ਜ਼ਿਲ੍ਹਾ", authCreate: "ਖਾਤਾ ਬਣਾਓ", authSignIn: "ਸਾਈਨ ਇਨ ਕਰੋ", authToLogin: "ਪਹਿਲਾਂ ਤੋਂ ਖਾਤਾ ਹੈ? ਸਾਈਨ ਇਨ ਕਰੋ", authToRegister: "ਨਵੇਂ ਹੋ? ਖਾਤਾ ਬਣਾਓ", authPasswordHint: "ਘੱਟੋ-ਘੱਟ 8 ਅੱਖਰ", signOut: "ਸਾਈਨ ਆਉਟ", sessionError: "ਜੁੜ ਨਹੀਂ ਸਕੇ। ਇੰਟਰਨੈੱਟ ਜਾਂਚ ਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।", authLanguage: "ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ" },
-  ta: { yourFarm: "உங்கள் வயல்", authTitle: "கிசான் வாணிக்கு வரவேற்கிறோம்", authIntro: "பயிர்கள், பணிகள், விளைபொருட்களைச் சேமிக்க விவசாயி கணக்கை உருவாக்கவும் அல்லது உள்நுழையவும்.", authName: "விவசாயி பெயர்", authPhone: "தொலைபேசி எண்", authPassword: "கடவுச்சொல்", authLocation: "கிராமம் அல்லது மாவட்டம்", authCreate: "கணக்கை உருவாக்கு", authSignIn: "உள்நுழை", authToLogin: "ஏற்கனவே கணக்கு உள்ளதா? உள்நுழையவும்", authToRegister: "புதியவரா? கணக்கை உருவாக்கவும்", authPasswordHint: "குறைந்தது 8 எழுத்துகள்", signOut: "வெளியேறு", sessionError: "இணைக்க முடியவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.", authLanguage: "உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்" },
-  te: { yourFarm: "మీ పొలం", authTitle: "కిసాన్ వాణికి స్వాగతం", authIntro: "మీ పంటలు, పనులు, ఉత్పత్తులను భద్రపరచడానికి రైతు ఖాతాను సృష్టించండి లేదా సైన్ ఇన్ చేయండి.", authName: "రైతు పేరు", authPhone: "ఫోన్ నంబర్", authPassword: "పాస్‌వర్డ్", authLocation: "గ్రామం లేదా జిల్లా", authCreate: "ఖాతా సృష్టించండి", authSignIn: "సైన్ ఇన్ చేయండి", authToLogin: "ఇప్పటికే ఖాతా ఉందా? సైన్ ఇన్ చేయండి", authToRegister: "కొత్తవారా? ఖాతా సృష్టించండి", authPasswordHint: "కనీసం 8 అక్షరాలు", signOut: "సైన్ అవుట్", sessionError: "కనెక్ట్ కాలేదు. ఇంటర్నెట్‌ను పరిశీలించి మళ్లీ ప్రయత్నించండి.", authLanguage: "మీ భాషను ఎంచుకోండి" }
+  en: { yourFarm: "YOUR FARM", authName: "Farmer name", signOut: "Sign out", sessionError: "Could not connect. Check your internet and try again." },
+  gu: { yourFarm: "તમારું ખેતર", authName: "ખેડૂતનું નામ", signOut: "બહાર નીકળો", sessionError: "જોડાણ થઈ શક્યું નથી. ઇન્ટરનેટ તપાસીને ફરી પ્રયાસ કરો." },
+  hi: { yourFarm: "आपका खेत", authName: "किसान का नाम", signOut: "साइन आउट", sessionError: "कनेक्शन नहीं हो पाया। इंटरनेट जाँचकर फिर कोशिश करें।" },
+  mr: { yourFarm: "तुमचे शेत", authName: "शेतकऱ्याचे नाव", signOut: "बाहेर पडा", sessionError: "जोडणी झाली नाही. इंटरनेट तपासून पुन्हा प्रयत्न करा." },
+  pa: { yourFarm: "ਤੁਹਾਡਾ ਖੇਤ", authName: "ਕਿਸਾਨ ਦਾ ਨਾਮ", signOut: "ਸਾਈਨ ਆਉਟ", sessionError: "ਜੁੜ ਨਹੀਂ ਸਕੇ। ਇੰਟਰਨੈੱਟ ਜਾਂਚ ਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।" },
+  ta: { yourFarm: "உங்கள் வயல்", authName: "விவசாயி பெயர்", signOut: "வெளியேறு", sessionError: "இணைக்க முடியவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்." },
+  te: { yourFarm: "మీ పొలం", authName: "రైతు పేరు", signOut: "సైన్ అవుట్", sessionError: "కనెక్ట్ కాలేదు. ఇంటర్నెట్‌ను పరిశీలించి మళ్లీ ప్రయత్నించండి." }
 };
 Object.entries(authTranslations).forEach(([language, values]) => Object.assign(translations[language], values));
-const googleAuthTranslations = {
-  en: { authOr: "or", authContinueGoogle: "Continue with Google", authGooglePending: "Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI in .env to enable Google sign-in." },
-  gu: { authOr: "અથવા", authContinueGoogle: "Google સાથે આગળ વધો", authGooglePending: "Google પ્રવેશ ચાલુ કરવા .env માં OAuth ક્લાયન્ટની ગોઠવણી કરો." },
-  hi: { authOr: "या", authContinueGoogle: "Google से जारी रखें", authGooglePending: "Google साइन-इन चालू करने के लिए .env में OAuth क्लाइंट सेट करें।" },
-  mr: { authOr: "किंवा", authContinueGoogle: "Google सह पुढे जा", authGooglePending: "Google प्रवेश सुरू करण्यासाठी .env मध्ये OAuth क्लायंट सेट करा." },
-  pa: { authOr: "ਜਾਂ", authContinueGoogle: "Google ਨਾਲ ਜਾਰੀ ਰੱਖੋ", authGooglePending: "Google ਸਾਈਨ-ਇਨ ਚਾਲੂ ਕਰਨ ਲਈ .env ਵਿੱਚ OAuth ਕਲਾਇੰਟ ਸੈੱਟ ਕਰੋ।" },
-  ta: { authOr: "அல்லது", authContinueGoogle: "Google மூலம் தொடரவும்", authGooglePending: "Google உள்நுழைவை இயக்க .env இல் OAuth கிளையன்டை அமைக்கவும்." },
-  te: { authOr: "లేదా", authContinueGoogle: "Googleతో కొనసాగండి", authGooglePending: "Google సైన్-ఇన్‌ను ప్రారంభించడానికి .envలో OAuth క్లయింట్‌ను సెటప్ చేయండి." }
-};
-Object.entries(googleAuthTranslations).forEach(([language, values]) => Object.assign(translations[language], values));
-const googleFlowTranslations = {
-  en: { googleProfileTitle: "Complete your Google sign-up", googleProfileIntro: "Add your phone number and village to finish your farmer account.", googleComplete: "Finish account", googleOAuthUnavailable: "Google sign-in is not configured yet. Ask the app administrator to finish setup.", googleOAuthFailed: "Google sign-in could not be completed. Please try again.", googleOAuthCancelled: "Google sign-in was cancelled." },
-  gu: { googleProfileTitle: "તમારી Google નોંધણી પૂર્ણ કરો", googleProfileIntro: "ખેડૂત ખાતું પૂરું કરવા ફોન નંબર અને ગામ ઉમેરો.", googleComplete: "ખાતું પૂર્ણ કરો", googleOAuthUnavailable: "Google પ્રવેશ હજી ગોઠવાયો નથી. એપ સંચાલકને ગોઠવણી પૂર્ણ કરવા કહો.", googleOAuthFailed: "Google પ્રવેશ પૂર્ણ થયો નથી. ફરી પ્રયાસ કરો.", googleOAuthCancelled: "Google પ્રવેશ રદ થયો." },
-  hi: { googleProfileTitle: "Google साइन-अप पूरा करें", googleProfileIntro: "किसान खाता पूरा करने के लिए फ़ोन नंबर और गाँव जोड़ें।", googleComplete: "खाता पूरा करें", googleOAuthUnavailable: "Google साइन-इन अभी सेट नहीं है। ऐप व्यवस्थापक से सेटअप पूरा करने को कहें।", googleOAuthFailed: "Google साइन-इन पूरा नहीं हुआ। फिर कोशिश करें।", googleOAuthCancelled: "Google साइन-इन रद्द किया गया।" },
-  mr: { googleProfileTitle: "Google नोंदणी पूर्ण करा", googleProfileIntro: "शेतकरी खाते पूर्ण करण्यासाठी फोन क्रमांक आणि गाव जोडा.", googleComplete: "खाते पूर्ण करा", googleOAuthUnavailable: "Google प्रवेश अजून सेट केलेला नाही. अॅप व्यवस्थापकाला सेटअप पूर्ण करण्यास सांगा.", googleOAuthFailed: "Google प्रवेश पूर्ण झाला नाही. पुन्हा प्रयत्न करा.", googleOAuthCancelled: "Google प्रवेश रद्द झाला." },
-  pa: { googleProfileTitle: "Google ਸਾਈਨ-ਅੱਪ ਪੂਰਾ ਕਰੋ", googleProfileIntro: "ਕਿਸਾਨ ਖਾਤਾ ਪੂਰਾ ਕਰਨ ਲਈ ਫ਼ੋਨ ਨੰਬਰ ਅਤੇ ਪਿੰਡ ਦਿਓ।", googleComplete: "ਖਾਤਾ ਪੂਰਾ ਕਰੋ", googleOAuthUnavailable: "Google ਸਾਈਨ-ਇਨ ਹਾਲੇ ਸੈੱਟ ਨਹੀਂ ਹੈ। ਐਪ ਪ੍ਰਬੰਧਕ ਨੂੰ ਸੈੱਟਅੱਪ ਪੂਰਾ ਕਰਨ ਲਈ ਕਹੋ।", googleOAuthFailed: "Google ਸਾਈਨ-ਇਨ ਪੂਰਾ ਨਹੀਂ ਹੋਇਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।", googleOAuthCancelled: "Google ਸਾਈਨ-ਇਨ ਰੱਦ ਕੀਤਾ ਗਿਆ।" },
-  ta: { googleProfileTitle: "Google பதிவு முடிக்கவும்", googleProfileIntro: "விவசாயி கணக்கை முடிக்க தொலைபேசி எண்ணையும் கிராமத்தையும் சேர்க்கவும்.", googleComplete: "கணக்கை முடிக்கவும்", googleOAuthUnavailable: "Google உள்நுழைவு இன்னும் அமைக்கப்படவில்லை. நிர்வாகியிடம் அமைப்பை முடிக்கச் சொல்லவும்.", googleOAuthFailed: "Google உள்நுழைவை முடிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.", googleOAuthCancelled: "Google உள்நுழைவு ரத்து செய்யப்பட்டது." },
-  te: { googleProfileTitle: "Google సైన్-అప్ పూర్తి చేయండి", googleProfileIntro: "రైతు ఖాతాను పూర్తి చేయడానికి ఫోన్ నంబర్, గ్రామం జోడించండి.", googleComplete: "ఖాతాను పూర్తి చేయండి", googleOAuthUnavailable: "Google సైన్-ఇన్ ఇంకా సెటప్ కాలేదు. యాప్ నిర్వాహకుడిని సెటప్ పూర్తి చేయమని అడగండి.", googleOAuthFailed: "Google సైన్-ఇన్ పూర్తి కాలేదు. మళ్లీ ప్రయత్నించండి.", googleOAuthCancelled: "Google సైన్-ఇన్ రద్దు చేయబడింది." }
-};
-Object.entries(googleFlowTranslations).forEach(([language, values]) => Object.assign(translations[language], values));
 const utilityTranslations = {
-  en: { authEmail: "Email address (optional)", authIdentifier: "Phone or email", searchLanguage: "Search languages", noLanguageResults: "No languages found.", factoryField: "Farm or factory name", factoryPlaceholder: "e.g. Patel Farms", choosePhoto: "Choose a photo", photoLimits: "JPG, PNG or WebP · up to 1.5 MB", contactFarmer: "Contact farmer", navBazaar: "Kisaan Bazaar", bazaarLink: "Open Kisaan Bazaar", noPhoto: "No photo selected", bazaarSubtitle: "Fresh produce, directly from nearby farms.", bazaarSearch: "Search produce or location", bazaarLocation: "Village or district", bazaarFind: "Find produce", bazaarClear: "Show all", bazaarLoading: "Loading produce nearby...", bazaarEmpty: "No available produce found nearby.", bazaarError: "Could not load produce. Check your connection and try again.", bazaarContact: "Call farmer", bazaarFarm: "Farm / factory", bazaarQuantity: "Available quantity", bazaarPrice: "Price per kg", bazaarFarmer: "Farmer", bazaarBack: "Farmer app", bazaarResults: "Available produce", bazaarNotice: "Check the final price and availability with the farmer before travelling." },
-  gu: { authEmail: "ઇમેઇલ સરનામું (વૈકલ્પિક)", authIdentifier: "ફોન અથવા ઇમેઇલ", searchLanguage: "ભાષા શોધો", noLanguageResults: "ભાષા મળી નથી.", factoryField: "ખેતર અથવા ફેક્ટરીનું નામ", factoryPlaceholder: "જેમ કે પટેલ ફાર્મ્સ", choosePhoto: "ફોટો પસંદ કરો", photoLimits: "JPG, PNG અથવા WebP · વધુમાં વધુ 1.5 MB", contactFarmer: "ખેડૂતનો સંપર્ક કરો", navBazaar: "કિસાન બજાર", bazaarLink: "કિસાન બજાર ખોલો", noPhoto: "ફોટો પસંદ કર્યો નથી", bazaarSubtitle: "નજીકના ખેતરમાંથી તાજી પેદાશ સીધી મેળવો.", bazaarSearch: "પેદાશ અથવા સ્થળ શોધો", bazaarLocation: "ગામ અથવા જિલ્લો", bazaarFind: "પેદાશ શોધો", bazaarClear: "બધી બતાવો", bazaarLoading: "નજીકની પેદાશ લોડ થાય છે...", bazaarEmpty: "નજીકમાં ઉપલબ્ધ પેદાશ મળી નથી.", bazaarError: "પેદાશ લોડ થઈ નથી. જોડાણ તપાસીને ફરી પ્રયાસ કરો.", bazaarContact: "ખેડૂતને ફોન કરો", bazaarFarm: "ખેતર / ફેક્ટરી", bazaarQuantity: "ઉપલબ્ધ જથ્થો", bazaarPrice: "કિલો દીઠ ભાવ", bazaarFarmer: "ખેડૂત", bazaarBack: "ખેડૂત એપ", bazaarResults: "ઉપલબ્ધ પેદાશ", bazaarNotice: "જતાં પહેલાં ખેડૂત સાથે અંતિમ ભાવ અને ઉપલબ્ધતાની ખાતરી કરો." },
-  hi: { authEmail: "ईमेल पता (वैकल्पिक)", authIdentifier: "फ़ोन या ईमेल", searchLanguage: "भाषा खोजें", noLanguageResults: "कोई भाषा नहीं मिली।", factoryField: "खेत या फ़ैक्टरी का नाम", factoryPlaceholder: "जैसे पटेल फ़ार्म्स", choosePhoto: "फ़ोटो चुनें", photoLimits: "JPG, PNG या WebP · अधिकतम 1.5 MB", contactFarmer: "किसान से संपर्क करें", navBazaar: "किसान बाज़ार", bazaarLink: "किसान बाज़ार खोलें", noPhoto: "फ़ोटो नहीं चुनी", bazaarSubtitle: "आस-पास के खेतों से ताज़ी उपज सीधे पाएँ।", bazaarSearch: "उपज या जगह खोजें", bazaarLocation: "गाँव या ज़िला", bazaarFind: "उपज खोजें", bazaarClear: "सभी दिखाएँ", bazaarLoading: "पास की उपज लोड हो रही है...", bazaarEmpty: "पास में उपलब्ध उपज नहीं मिली।", bazaarError: "उपज लोड नहीं हुई। इंटरनेट जाँचकर फिर कोशिश करें।", bazaarContact: "किसान को कॉल करें", bazaarFarm: "खेत / फ़ैक्टरी", bazaarQuantity: "उपलब्ध मात्रा", bazaarPrice: "प्रति किलो भाव", bazaarFarmer: "किसान", bazaarBack: "किसान ऐप", bazaarResults: "उपलब्ध उपज", bazaarNotice: "जाने से पहले किसान से अंतिम भाव और उपलब्धता की पुष्टि करें।" },
-  mr: { authEmail: "ईमेल पत्ता (ऐच्छिक)", authIdentifier: "फोन किंवा ईमेल", searchLanguage: "भाषा शोधा", noLanguageResults: "भाषा सापडली नाही.", factoryField: "शेत किंवा कारखान्याचे नाव", factoryPlaceholder: "उदा. पटेल फार्म्स", choosePhoto: "फोटो निवडा", photoLimits: "JPG, PNG किंवा WebP · कमाल 1.5 MB", contactFarmer: "शेतकऱ्याशी संपर्क करा", navBazaar: "किसान बाजार", bazaarLink: "किसान बाजार उघडा", noPhoto: "फोटो निवडलेला नाही", bazaarSubtitle: "जवळच्या शेतातून ताजा माल थेट मिळवा.", bazaarSearch: "माल किंवा ठिकाण शोधा", bazaarLocation: "गाव किंवा जिल्हा", bazaarFind: "माल शोधा", bazaarClear: "सर्व दाखवा", bazaarLoading: "जवळचा माल लोड होत आहे...", bazaarEmpty: "जवळ उपलब्ध माल सापडला नाही.", bazaarError: "माल लोड झाला नाही. इंटरनेट तपासून पुन्हा प्रयत्न करा.", bazaarContact: "शेतकऱ्याला फोन करा", bazaarFarm: "शेत / कारखाना", bazaarQuantity: "उपलब्ध प्रमाण", bazaarPrice: "प्रति किलो भाव", bazaarFarmer: "शेतकरी", bazaarBack: "शेतकरी अॅप", bazaarResults: "उपलब्ध माल", bazaarNotice: "जाण्यापूर्वी शेतकऱ्याकडून अंतिम भाव आणि उपलब्धतेची खात्री करा." },
-  pa: { authEmail: "ਈਮੇਲ ਪਤਾ (ਵਿਕਲਪਿਕ)", authIdentifier: "ਫ਼ੋਨ ਜਾਂ ਈਮੇਲ", searchLanguage: "ਭਾਸ਼ਾ ਲੱਭੋ", noLanguageResults: "ਕੋਈ ਭਾਸ਼ਾ ਨਹੀਂ ਮਿਲੀ।", factoryField: "ਖੇਤ ਜਾਂ ਫੈਕਟਰੀ ਦਾ ਨਾਮ", factoryPlaceholder: "ਜਿਵੇਂ ਪਟੇਲ ਫਾਰਮਜ਼", choosePhoto: "ਫੋਟੋ ਚੁਣੋ", photoLimits: "JPG, PNG ਜਾਂ WebP · ਵੱਧ ਤੋਂ ਵੱਧ 1.5 MB", contactFarmer: "ਕਿਸਾਨ ਨਾਲ ਸੰਪਰਕ ਕਰੋ", navBazaar: "ਕਿਸਾਨ ਬਾਜ਼ਾਰ", bazaarLink: "ਕਿਸਾਨ ਬਾਜ਼ਾਰ ਖੋਲ੍ਹੋ", noPhoto: "ਫੋਟੋ ਨਹੀਂ ਚੁਣੀ", bazaarSubtitle: "ਨੇੜਲੇ ਖੇਤਾਂ ਤੋਂ ਤਾਜ਼ੀ ਪੈਦਾਵਾਰ ਸਿੱਧੀ ਲਵੋ।", bazaarSearch: "ਪੈਦਾਵਾਰ ਜਾਂ ਥਾਂ ਲੱਭੋ", bazaarLocation: "ਪਿੰਡ ਜਾਂ ਜ਼ਿਲ੍ਹਾ", bazaarFind: "ਪੈਦਾਵਾਰ ਲੱਭੋ", bazaarClear: "ਸਭ ਦਿਖਾਓ", bazaarLoading: "ਨੇੜਲੀ ਪੈਦਾਵਾਰ ਲੋਡ ਹੋ ਰਹੀ ਹੈ...", bazaarEmpty: "ਨੇੜੇ ਕੋਈ ਪੈਦਾਵਾਰ ਨਹੀਂ ਮਿਲੀ।", bazaarError: "ਪੈਦਾਵਾਰ ਲੋਡ ਨਹੀਂ ਹੋਈ। ਇੰਟਰਨੈੱਟ ਜਾਂਚ ਕੇ ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।", bazaarContact: "ਕਿਸਾਨ ਨੂੰ ਕਾਲ ਕਰੋ", bazaarFarm: "ਖੇਤ / ਫੈਕਟਰੀ", bazaarQuantity: "ਉਪਲਬਧ ਮਾਤਰਾ", bazaarPrice: "ਪ੍ਰਤੀ ਕਿਲੋ ਭਾਅ", bazaarFarmer: "ਕਿਸਾਨ", bazaarBack: "ਕਿਸਾਨ ਐਪ", bazaarResults: "ਉਪਲਬਧ ਪੈਦਾਵਾਰ", bazaarNotice: "ਜਾਣ ਤੋਂ ਪਹਿਲਾਂ ਕਿਸਾਨ ਨਾਲ ਭਾਅ ਅਤੇ ਉਪਲਬਧਤਾ ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ।" },
-  ta: { authEmail: "மின்னஞ்சல் முகவரி (விருப்பம்)", authIdentifier: "தொலைபேசி அல்லது மின்னஞ்சல்", searchLanguage: "மொழியைத் தேடுங்கள்", noLanguageResults: "மொழி எதுவும் இல்லை.", factoryField: "பண்ணை அல்லது தொழிற்சாலை பெயர்", factoryPlaceholder: "எ.கா. பட்டேல் பண்ணைகள்", choosePhoto: "படத்தைத் தேர்ந்தெடுக்கவும்", photoLimits: "JPG, PNG அல்லது WebP · அதிகபட்சம் 1.5 MB", contactFarmer: "விவசாயியைத் தொடர்புகொள்ளவும்", navBazaar: "கிசான் பஜார்", bazaarLink: "கிசான் பஜாரைத் திற", noPhoto: "படம் தேர்ந்தெடுக்கப்படவில்லை", bazaarSubtitle: "அருகிலுள்ள பண்ணைகளிலிருந்து புதிய விளைபொருட்களை நேரடியாகப் பெறுங்கள்.", bazaarSearch: "விளைபொருள் அல்லது இடத்தைத் தேடுங்கள்", bazaarLocation: "கிராமம் அல்லது மாவட்டம்", bazaarFind: "விளைபொருள் தேடு", bazaarClear: "அனைத்தையும் காட்டு", bazaarLoading: "அருகிலுள்ள விளைபொருட்கள் ஏற்றப்படுகின்றன...", bazaarEmpty: "அருகில் கிடைக்கும் விளைபொருள் இல்லை.", bazaarError: "விளைபொருட்களை ஏற்ற முடியவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.", bazaarContact: "விவசாயியை அழைக்கவும்", bazaarFarm: "பண்ணை / தொழிற்சாலை", bazaarQuantity: "கிடைக்கும் அளவு", bazaarPrice: "கிலோ விலை", bazaarFarmer: "விவசாயி", bazaarBack: "விவசாயி செயலி", bazaarResults: "கிடைக்கும் விளைபொருட்கள்", bazaarNotice: "பயணம் செய்வதற்கு முன் விலை மற்றும் கிடைப்பதை விவசாயியிடம் உறுதிப்படுத்தவும்." },
-  te: { authEmail: "ఇమెయిల్ చిరునామా (ఐచ్ఛికం)", authIdentifier: "ఫోన్ లేదా ఇమెయిల్", searchLanguage: "భాషను వెతకండి", noLanguageResults: "భాషలు కనబడలేదు.", factoryField: "పొలం లేదా ఫ్యాక్టరీ పేరు", factoryPlaceholder: "ఉదా. పటేల్ ఫార్మ్స్", choosePhoto: "ఫోటోను ఎంచుకోండి", photoLimits: "JPG, PNG లేదా WebP · గరిష్ఠం 1.5 MB", contactFarmer: "రైతును సంప్రదించండి", navBazaar: "కిసాన్ బజార్", bazaarLink: "కిసాన్ బజార్ తెరవండి", noPhoto: "ఫోటో ఎంచుకోలేదు", bazaarSubtitle: "దగ్గరలోని పొలాల నుంచి తాజా ఉత్పత్తులను నేరుగా పొందండి.", bazaarSearch: "ఉత్పత్తి లేదా ప్రాంతాన్ని వెతకండి", bazaarLocation: "గ్రామం లేదా జిల్లా", bazaarFind: "ఉత్పత్తులను వెతకండి", bazaarClear: "అన్నీ చూపండి", bazaarLoading: "దగ్గరలోని ఉత్పత్తులు లోడ్ అవుతున్నాయి...", bazaarEmpty: "దగ్గరలో అందుబాటులో ఉన్న ఉత్పత్తులు లేవు.", bazaarError: "ఉత్పత్తులు లోడ్ కాలేదు. ఇంటర్నెట్‌ను పరిశీలించి మళ్లీ ప్రయత్నించండి.", bazaarContact: "రైతుకు కాల్ చేయండి", bazaarFarm: "పొలం / ఫ్యాక్టరీ", bazaarQuantity: "అందుబాటులో ఉన్న పరిమాణం", bazaarPrice: "కిలో ధర", bazaarFarmer: "రైతు", bazaarBack: "రైతు యాప్", bazaarResults: "అందుబాటులో ఉన్న ఉత్పత్తులు", bazaarNotice: "వెళ్లే ముందు రైతుతో ధర, లభ్యతను నిర్ధారించుకోండి." }
+  en: { searchLanguage: "Search languages", noLanguageResults: "No languages found.", factoryField: "Farm or factory name", factoryPlaceholder: "e.g. Patel Farms", choosePhoto: "Choose a photo", photoLimits: "JPG, PNG or WebP · up to 1.5 MB", contactFarmer: "Contact farmer", navBazaar: "Kisaan Bazaar", bazaarLink: "Open Kisaan Bazaar", noPhoto: "No photo selected", bazaarSubtitle: "Fresh produce, directly from nearby farms.", bazaarSearch: "Search produce or location", bazaarLocation: "Village or district", bazaarFind: "Find produce", bazaarClear: "Show all", bazaarLoading: "Loading produce nearby...", bazaarEmpty: "No available produce found nearby.", bazaarError: "Could not load produce. Check your connection and try again.", bazaarContact: "Call farmer", bazaarFarm: "Farm / factory", bazaarQuantity: "Available quantity", bazaarPrice: "Price per kg", bazaarFarmer: "Farmer", bazaarBack: "Farmer app", bazaarResults: "Available produce", bazaarNotice: "Check the final price and availability with the farmer before travelling." },
+  gu: { searchLanguage: "ભાષા શોધો", noLanguageResults: "ભાષા મળી નથી.", factoryField: "ખેતર અથવા ફેક્ટરીનું નામ", factoryPlaceholder: "જેમ કે પટેલ ફાર્મ્સ", choosePhoto: "ફોટો પસંદ કરો", photoLimits: "JPG, PNG અથવા WebP · વધુમાં વધુ 1.5 MB", contactFarmer: "ખેડૂતનો સંપર્ક કરો", navBazaar: "કિસાન બજાર", bazaarLink: "કિસાન બજાર ખોલો", noPhoto: "ફોટો પસંદ કર્યો નથી", bazaarSubtitle: "નજીકના ખેતરમાંથી તાજી પેદાશ સીધી મેળવો.", bazaarSearch: "પેદાશ અથવા સ્થળ શોધો", bazaarLocation: "ગામ અથવા જિલ્લો", bazaarFind: "પેદાશ શોધો", bazaarClear: "બધી બતાવો", bazaarLoading: "નજીકની પેદાશ લોડ થાય છે...", bazaarEmpty: "નજીકમાં ઉપલબ્ધ પેદાશ મળી નથી.", bazaarError: "પેદાશ લોડ થઈ નથી. જોડાણ તપાસીને ફરી પ્રયાસ કરો.", bazaarContact: "ખેડૂતને ફોન કરો", bazaarFarm: "ખેતર / ફેક્ટરી", bazaarQuantity: "ઉપલબ્ધ જથ્થો", bazaarPrice: "કિલો દીઠ ભાવ", bazaarFarmer: "ખેડૂત", bazaarBack: "ખેડૂત એપ", bazaarResults: "ઉપલબ્ધ પેદાશ", bazaarNotice: "જતાં પહેલાં ખેડૂત સાથે અંતિમ ભાવ અને ઉપલબ્ધતાની ખાતરી કરો." },
+  hi: { searchLanguage: "भाषा खोजें", noLanguageResults: "कोई भाषा नहीं मिली।", factoryField: "खेत या फ़ैक्टरी का नाम", factoryPlaceholder: "जैसे पटेल फ़ार्म्स", choosePhoto: "फ़ोटो चुनें", photoLimits: "JPG, PNG या WebP · अधिकतम 1.5 MB", contactFarmer: "किसान से संपर्क करें", navBazaar: "किसान बाज़ार", bazaarLink: "किसान बाज़ार खोलें", noPhoto: "फ़ोटो नहीं चुनी", bazaarSubtitle: "आस-पास के खेतों से ताज़ी उपज सीधे पाएँ।", bazaarSearch: "उपज या जगह खोजें", bazaarLocation: "गाँव या ज़िला", bazaarFind: "उपज खोजें", bazaarClear: "सभी दिखाएँ", bazaarLoading: "पास की उपज लोड हो रही है...", bazaarEmpty: "पास में उपलब्ध उपज नहीं मिली।", bazaarError: "उपज लोड नहीं हुई। इंटरनेट जाँचकर फिर कोशिश करें।", bazaarContact: "किसान को कॉल करें", bazaarFarm: "खेत / फ़ैक्टरी", bazaarQuantity: "उपलब्ध मात्रा", bazaarPrice: "प्रति किलो भाव", bazaarFarmer: "किसान", bazaarBack: "किसान ऐप", bazaarResults: "उपलब्ध उपज", bazaarNotice: "जाने से पहले किसान से अंतिम भाव और उपलब्धता की पुष्टि करें।" },
+  mr: { searchLanguage: "भाषा शोधा", noLanguageResults: "भाषा सापडली नाही.", factoryField: "शेत किंवा कारखान्याचे नाव", factoryPlaceholder: "उदा. पटेल फार्म्स", choosePhoto: "फोटो निवडा", photoLimits: "JPG, PNG किंवा WebP · कमाल 1.5 MB", contactFarmer: "शेतकऱ्याशी संपर्क करा", navBazaar: "किसान बाजार", bazaarLink: "किसान बाजार उघडा", noPhoto: "फोटो निवडलेला नाही", bazaarSubtitle: "जवळच्या शेतातून ताजा माल थेट मिळवा.", bazaarSearch: "माल किंवा ठिकाण शोधा", bazaarLocation: "गाव किंवा जिल्हा", bazaarFind: "माल शोधा", bazaarClear: "सर्व दाखवा", bazaarLoading: "जवळचा माल लोड होत आहे...", bazaarEmpty: "जवळ उपलब्ध माल सापडला नाही.", bazaarError: "माल लोड झाला नाही. इंटरनेट तपासून पुन्हा प्रयत्न करा.", bazaarContact: "शेतकऱ्याला फोन करा", bazaarFarm: "शेत / कारखाना", bazaarQuantity: "उपलब्ध प्रमाण", bazaarPrice: "प्रति किलो भाव", bazaarFarmer: "शेतकरी", bazaarBack: "शेतकरी अॅप", bazaarResults: "उपलब्ध माल", bazaarNotice: "जाण्यापूर्वी शेतकऱ्याकडून अंतिम भाव आणि उपलब्धतेची खात्री करा." },
+  pa: { searchLanguage: "ਭਾਸ਼ਾ ਲੱਭੋ", noLanguageResults: "ਕੋਈ ਭਾਸ਼ਾ ਨਹੀਂ ਮਿਲੀ।", factoryField: "ਖੇਤ ਜਾਂ ਫੈਕਟਰੀ ਦਾ ਨਾਮ", factoryPlaceholder: "ਜਿਵੇਂ ਪਟੇਲ ਫਾਰਮਜ਼", choosePhoto: "ਫੋਟੋ ਚੁਣੋ", photoLimits: "JPG, PNG ਜਾਂ WebP · ਵੱਧ ਤੋਂ ਵੱਧ 1.5 MB", contactFarmer: "ਕਿਸਾਨ ਨਾਲ ਸੰਪਰਕ ਕਰੋ", navBazaar: "ਕਿਸਾਨ ਬਾਜ਼ਾਰ", bazaarLink: "ਕਿਸਾਨ ਬਾਜ਼ਾਰ ਖੋਲ੍ਹੋ", noPhoto: "ਫੋਟੋ ਨਹੀਂ ਚੁਣੀ", bazaarSubtitle: "ਨੇੜਲੇ ਖੇਤਾਂ ਤੋਂ ਤਾਜ਼ੀ ਪੈਦਾਵਾਰ ਸਿੱਧੀ ਲਵੋ।", bazaarSearch: "ਪੈਦਾਵਾਰ ਜਾਂ ਥਾਂ ਲੱਭੋ", bazaarLocation: "ਪਿੰਡ ਜਾਂ ਜ਼ਿਲ੍ਹਾ", bazaarFind: "ਪੈਦਾਵਾਰ ਲੱਭੋ", bazaarClear: "ਸਭ ਦਿਖਾਓ", bazaarLoading: "ਨੇੜਲੀ ਪੈਦਾਵਾਰ ਲੋਡ ਹੋ ਰਹੀ ਹੈ...", bazaarEmpty: "ਨੇੜੇ ਕੋਈ ਪੈਦਾਵਾਰ ਨਹੀਂ ਮਿਲੀ।", bazaarError: "ਪੈਦਾਵਾਰ ਲੋਡ ਨਹੀਂ ਹੋਈ। ਇੰਟਰਨੈੱਟ ਜਾਂਚ ਕੇ ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।", bazaarContact: "ਕਿਸਾਨ ਨੂੰ ਕਾਲ ਕਰੋ", bazaarFarm: "ਖੇਤ / ਫੈਕਟਰੀ", bazaarQuantity: "ਉਪਲਬਧ ਮਾਤਰਾ", bazaarPrice: "ਪ੍ਰਤੀ ਕਿਲੋ ਭਾਅ", bazaarFarmer: "ਕਿਸਾਨ", bazaarBack: "ਕਿਸਾਨ ਐਪ", bazaarResults: "ਉਪਲਬਧ ਪੈਦਾਵਾਰ", bazaarNotice: "ਜਾਣ ਤੋਂ ਪਹਿਲਾਂ ਕਿਸਾਨ ਨਾਲ ਭਾਅ ਅਤੇ ਉਪਲਬਧਤਾ ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ।" },
+  ta: { searchLanguage: "மொழியைத் தேடுங்கள்", noLanguageResults: "மொழி எதுவும் இல்லை.", factoryField: "பண்ணை அல்லது தொழிற்சாலை பெயர்", factoryPlaceholder: "எ.கா. பட்டேல் பண்ணைகள்", choosePhoto: "படத்தைத் தேர்ந்தெடுக்கவும்", photoLimits: "JPG, PNG அல்லது WebP · அதிகபட்சம் 1.5 MB", contactFarmer: "விவசாயியைத் தொடர்புகொள்ளவும்", navBazaar: "கிசான் பஜார்", bazaarLink: "கிசான் பஜாரைத் திற", noPhoto: "படம் தேர்ந்தெடுக்கப்படவில்லை", bazaarSubtitle: "அருகிலுள்ள பண்ணைகளிலிருந்து புதிய விளைபொருட்களை நேரடியாகப் பெறுங்கள்.", bazaarSearch: "விளைபொருள் அல்லது இடத்தைத் தேடுங்கள்", bazaarLocation: "கிராமம் அல்லது மாவட்டம்", bazaarFind: "விளைபொருள் தேடு", bazaarClear: "அனைத்தையும் காட்டு", bazaarLoading: "அருகிலுள்ள விளைபொருட்கள் ஏற்றப்படுகின்றன...", bazaarEmpty: "அருகில் கிடைக்கும் விளைபொருள் இல்லை.", bazaarError: "விளைபொருட்களை ஏற்ற முடியவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.", bazaarContact: "விவசாயியை அழைக்கவும்", bazaarFarm: "பண்ணை / தொழிற்சாலை", bazaarQuantity: "கிடைக்கும் அளவு", bazaarPrice: "கிலோ விலை", bazaarFarmer: "விவசாயி", bazaarBack: "விவசாயி செயலி", bazaarResults: "கிடைக்கும் விளைபொருட்கள்", bazaarNotice: "பயணம் செய்வதற்கு முன் விலை மற்றும் கிடைப்பதை விவசாயியிடம் உறுதிப்படுத்தவும்." },
+  te: { searchLanguage: "భాషను వెతకండి", noLanguageResults: "భాషలు కనబడలేదు.", factoryField: "పొలం లేదా ఫ్యాక్టరీ పేరు", factoryPlaceholder: "ఉదా. పటేల్ ఫార్మ్స్", choosePhoto: "ఫోటోను ఎంచుకోండి", photoLimits: "JPG, PNG లేదా WebP · గరిష్ఠం 1.5 MB", contactFarmer: "రైతును సంప్రదించండి", navBazaar: "కిసాన్ బజార్", bazaarLink: "కిసాన్ బజార్ తెరవండి", noPhoto: "ఫోటో ఎంచుకోలేదు", bazaarSubtitle: "దగ్గరలోని పొలాల నుంచి తాజా ఉత్పత్తులను నేరుగా పొందండి.", bazaarSearch: "ఉత్పత్తి లేదా ప్రాంతాన్ని వెతకండి", bazaarLocation: "గ్రామం లేదా జిల్లా", bazaarFind: "ఉత్పత్తులను వెతకండి", bazaarClear: "అన్నీ చూపండి", bazaarLoading: "దగ్గరలోని ఉత్పత్తులు లోడ్ అవుతున్నాయి...", bazaarEmpty: "దగ్గరలో అందుబాటులో ఉన్న ఉత్పత్తులు లేవు.", bazaarError: "ఉత్పత్తులు లోడ్ కాలేదు. ఇంటర్నెట్‌ను పరిశీలించి మళ్లీ ప్రయత్నించండి.", bazaarContact: "రైతుకు కాల్ చేయండి", bazaarFarm: "పొలం / ఫ్యాక్టరీ", bazaarQuantity: "అందుబాటులో ఉన్న పరిమాణం", bazaarPrice: "కిలో ధర", bazaarFarmer: "రైతు", bazaarBack: "రైతు యాప్", bazaarResults: "అందుబాటులో ఉన్న ఉత్పత్తులు", bazaarNotice: "వెళ్లే ముందు రైతుతో ధర, లభ్యతను నిర్ధారించుకోండి." }
 };
 Object.entries(utilityTranslations).forEach(([language, values]) => Object.assign(translations[language], values));
 const marketContactTranslations = {
@@ -493,18 +473,17 @@ const voiceLocale = { gu: "gu-IN", hi: "hi-IN", mr: "mr-IN", pa: "pa-IN", ta: "t
 const deviceVoiceFallbackLocales = { as: "bn-IN", brx: "hi-IN", doi: "hi-IN", ks: "ur-IN", kok: "hi-IN", mai: "hi-IN", mni: "bn-IN", or: "hi-IN", raj: "hi-IN", bih: "hi-IN", bgc: "hi-IN", hne: "hi-IN", sa: "hi-IN", sat: "hi-IN", sd: "ur-IN" };
 const state = {
   page: "home",
-  language: localStorage.getItem("kv-language") || "en",
+  language: "en",
   user: null,
   loading: true,
-  authMode: "register",
-  googleOAuthAvailable: false,
-  googlePending: null,
-  googleFlowMessage: "",
+  otpChallengeId: "",
+  otpPhone: "",
+  signup: null,
   crops: [],
   tasks: [],
   listings: [],
   ownListings: [],
-  profile: { name: "", farmName: "", location: "", phone: "", language: "en" },
+  profile: { name: "", farmName: "", location: "", phone: "", language: "en", farmPhoto: null, latitude: null, longitude: null },
   currentLocation: window.kvLocation.getSaved(),
   weather: null,
   weatherError: false,
@@ -930,38 +909,35 @@ async function initialize() {
   try {
     const result = await api("/auth/me");
     if (!result.user) {
-      const googleFlow = new URLSearchParams(window.location.search).get("google");
       try {
-        const googleConfig = await api("/auth/google/config");
-        state.googleOAuthAvailable = Boolean(googleConfig.configured);
+        const pending = await api("/auth/signup/pending");
+        state.signup = {
+          step: pending.language ? "name" : "language",
+          phone: pending.phone,
+          language: pending.language,
+          name: "",
+          farmName: "",
+          location: "",
+          latitude: null,
+          longitude: null,
+          crops: [],
+          farmPhoto: "assets/wheat-field.jpg"
+        };
+        state.language = pending.language || "en";
       } catch (error) {
-        console.warn("Google sign-in configuration could not be loaded:", error.message);
+        if (!error.message.includes("verified signup expired")) console.warn("Pending signup could not be restored:", error.message);
       }
-      if (googleFlow === "complete-profile") {
-        try {
-          const pending = await api("/auth/google/pending");
-          state.googlePending = pending.profile;
-        } catch (error) {
-          console.warn("Google sign-up details could not be loaded:", error.message);
-          state.googleFlowMessage = t("googleOAuthFailed");
-        }
-      } else if (googleFlow === "unavailable") {
-        state.googleFlowMessage = t("googleOAuthUnavailable");
-      } else if (googleFlow === "failed") {
-        state.googleFlowMessage = t("googleOAuthFailed");
-      } else if (googleFlow === "cancelled") {
-        state.googleFlowMessage = t("googleOAuthCancelled");
-      }
-      if (googleFlow) window.history.replaceState({}, "", window.location.pathname);
       state.loading = false;
       render();
-      if (state.googleFlowMessage) showToast(state.googleFlowMessage);
       return;
     }
     state.user = result.user;
     state.profile = result.user;
     state.language = result.user.language;
     localStorage.setItem("kv-language", state.language);
+    if (Number.isFinite(result.user.latitude) && Number.isFinite(result.user.longitude)) {
+      state.currentLocation = { latitude: result.user.latitude, longitude: result.user.longitude, timestamp: Date.now() };
+    }
     if (continueToBazaarIfRequested()) return;
     state.loading = false;
     await loadFarmData();
@@ -974,6 +950,26 @@ async function initialize() {
     if (!error.message.includes("Sign in") && !error.message.includes("session")) showToast(error.message);
     render();
   }
+}
+async function activateAuthenticatedUser(user) {
+  state.user = user;
+  state.profile = user;
+  state.language = user.language;
+  state.signup = null;
+  state.otpChallengeId = "";
+  state.otpPhone = "";
+  state.loading = false;
+  state.briefingLoaded = false;
+  localStorage.setItem("kv-language", state.language);
+  state.currentLocation = Number.isFinite(user.latitude) && Number.isFinite(user.longitude)
+    ? { latitude: user.latitude, longitude: user.longitude, timestamp: Date.now() }
+    : window.kvLocation.getSaved();
+  if (continueToBazaarIfRequested()) return;
+  await loadFarmData();
+  await registerServiceWorker();
+  startReminderPolling();
+  render();
+  setTimeout(speakGreeting, 450);
 }
 async function refreshMarket() {
   const result = await api(marketSearchPath());
@@ -1104,7 +1100,7 @@ function renderHome() {
   const currentTemp = current ? `${Math.round(current.temperature_2m)}°` : "—";
   return `<section class="welcome">
     <div class="welcome-copy"><span class="eyebrow">KISAAN VAANI</span><div class="greeting-line"><h1>${t("greeting")}</h1><button id="repeat-greeting" class="icon-button" aria-label="${t("heardGreeting")}">${icon("volume_up")}</button></div><p>${t("subtitle")}${firstName ? ` ${escapeHtml(firstName)}.` : ""}</p></div>
-    <img class="farmer-photo" src="assets/farmer-field.jpg" alt="Farmer working in a green field">
+    <img class="farmer-photo" src="${escapeHtml(state.profile.farmPhoto || "assets/farmer-field.jpg")}" alt="">
   </section>
   <section class="voice-card" aria-label="${t("voiceAssistant")}">
     <button id="mic-button" class="mic-button" aria-label="${t("speak")}">${icon("mic")}</button>
@@ -1203,13 +1199,12 @@ function renderMarket() {
 }
 function renderProfile() {
   return `<div class="page-title"><div><span class="eyebrow">${t("accountEyebrow")}</span><h1>${t("profileTitle")}</h1><p>${t("profileHelp")}</p></div></div>
-  <article class="content-card profile-card"><span class="profile-avatar">${icon("account_circle")}</span><div><h3>${escapeHtml(state.profile.name || t("yourName"))}</h3><p>${escapeHtml(state.profile.farmName || t("farmNameLabel"))}</p><p>${icon("location_on")} ${escapeHtml(state.profile.location || t("location"))}</p></div></article>
+  <article class="content-card profile-card"><span class="profile-avatar">${state.profile.farmPhoto ? `<img src="${escapeHtml(state.profile.farmPhoto)}" alt="">` : icon("account_circle")}</span><div><h3>${escapeHtml(state.profile.name || t("yourName"))}</h3><p>${escapeHtml(state.profile.farmName || t("farmNameLabel"))}</p><p>${icon("location_on")} ${escapeHtml(state.profile.location || t("location"))}</p></div></article>
   <form id="profile-form" class="content-card" style="margin-top:14px"><div class="form-grid">
     <div class="form-field"><label for="profile-name">${t("yourName")}</label><input id="profile-name" name="name" value="${escapeHtml(state.profile.name)}" required></div>
     <div class="form-field"><label for="profile-farm-name">${t("farmNameLabel")}</label><input id="profile-farm-name" name="farmName" value="${escapeHtml(state.profile.farmName || "")}" minlength="2" maxlength="120" required><small>${t("farmNameHelp")}</small></div>
     <div class="form-field"><label for="profile-location">${t("location")}</label><input id="profile-location" name="location" value="${escapeHtml(state.profile.location)}" required></div>
     <div class="form-field"><label for="profile-phone">${t("phoneField")}</label><input id="profile-phone" name="phone" type="tel" value="${escapeHtml(state.profile.phone)}" disabled></div>
-    <div class="form-field"><label for="profile-email">${t("authEmail")}</label><input id="profile-email" name="email" type="email" value="${escapeHtml(state.profile.email || "")}"></div>
   </div><button class="primary-button" style="margin-top:15px" type="submit">${t("save")}</button><p class="demo-note">${t("profileStorage")}</p></form>
   <button id="signout-button" class="secondary-button signout-button" data-action="signout" type="button">${icon("logout")} ${t("signOut")}</button>`;
 }
@@ -1222,7 +1217,10 @@ function render() {
   const renderers = { home: renderHome, crops: renderCrops, weather: renderWeather, tasks: renderTasks, market: renderMarket, profile: renderProfile };
   pageContent.innerHTML = (renderers[state.page] || renderHome)();
   }
+  document.body.classList.toggle("auth-screen", !state.user && !state.loading);
   document.documentElement.lang = state.language;
+  document.querySelector(".language-control").hidden = !state.user;
+  document.querySelector("#set-my-location").hidden = !state.user;
   document.querySelector("#language-label").textContent = ({ en: "English", gu: "ગુજરાતી", hi: "हिन्दी", mr: "मराठी", pa: "ਪੰਜਾਬੀ", ta: "தமிழ்", te: "తెలుగు", ja: "日本語", ml: "മലയാളം", raj: "राजस्थानी", bih: "बिहारी", bgc: "हरियाणवी", de: "Deutsch", fr: "Français", es: "Español", "zh-CN": "简体中文", ko: "한국어", "en-GB": "British English", "pt-BR": "Português (Brasil)", ne: "नेपाली", hne: "छत्तीसगढ़ी", kn: "ಕನ್ನಡ", "ms-MY": "Bahasa Melayu", af: "Afrikaans", as: "অসমীয়া", bn: "বাংলা", brx: "बड़ो", doi: "डोगरी", ks: "कॉशुर", kok: "कोंकणी", mai: "मैथिली", mni: "ꯃꯤꯇꯩ", or: "ଓଡ଼ିଆ", sa: "संस्कृतम्", sat: "ᱥᱟᱱᱛᱟᱲ", sd: "سنڌي", ur: "اردو" })[state.language] || "English";
   document.querySelectorAll("#language-options [data-language]").forEach(option => {
     option.setAttribute("aria-selected", String(option.dataset.language === state.language));
@@ -1240,36 +1238,59 @@ function render() {
     else button.removeAttribute("aria-current");
   });
 }
+const authFlowCopy = {
+  en: { title: "Phone verification", intro: "Use your mobile number to sign in or create your farmer account.", phone: "Phone number with country code", send: "Send verification code", code: "Verification code", verify: "Verify and continue", resend: "Send a new code", language: "Choose your language", name: "What should we call you?", farm: "What is your farm called?", farmPhoto: "Choose a farm photo", farmPhotoHelp: "Pick a sample farming photo for your farm profile.", location: "Where is your farm?", useLocation: "Use my current location", locationSet: "Location captured. Add your village name if you like.", gpsFarm: "My farm", continue: "Continue", crops: "What do you grow?", finish: "Create my account", skip: "I’ll add crops later", changeLanguage: "Change language", otpSent: "Code sent. Check your phone.", cropRice: "Rice", cropWheat: "Wheat", cropCotton: "Cotton", cropMaize: "Maize", cropVegetables: "Vegetables", cropGroundnut: "Groundnut", locationPermission: "Could not get your location. Allow location access or continue with your village." },
+  gu: { title: "ફોનની ચકાસણી", intro: "પ્રવેશ કરવા અથવા ખેડૂત ખાતું બનાવવા તમારો મોબાઇલ નંબર વાપરો.", phone: "કન્ટ્રી કોડ સાથે ફોન નંબર", send: "ચકાસણી કોડ મોકલો", code: "ચકાસણી કોડ", verify: "ચકાસો અને આગળ વધો", resend: "નવો કોડ મોકલો", language: "તમારી ભાષા પસંદ કરો", name: "તમને શું કહીને બોલાવીએ?", farm: "તમારા ખેતરનું નામ શું છે?", farmPhoto: "ખેતરનો ફોટો પસંદ કરો", farmPhotoHelp: "તમારા ખેતરની પ્રોફાઇલ માટે ખેતીનો ફોટો પસંદ કરો.", location: "તમારું ખેતર ક્યાં છે?", useLocation: "મારું હાલનું સ્થાન વાપરો", locationSet: "સ્થાન મળ્યું. ઇચ્છો તો ગામનું નામ ઉમેરો.", continue: "આગળ વધો", crops: "તમે કયો પાક ઉગાડો છો?", finish: "મારું ખાતું બનાવો", skip: "પાક પછીથી ઉમેરું", changeLanguage: "ભાષા બદલો", otpSent: "કોડ મોકલ્યો છે. ફોન તપાસો.", locationPermission: "સ્થાન મેળવી શકાયું નથી. સ્થાનની મંજૂરી આપો અથવા ગામનું નામ લખો." },
+  hi: { title: "फ़ोन सत्यापन", intro: "साइन इन करने या किसान खाता बनाने के लिए अपना मोबाइल नंबर दें।", phone: "देश कोड सहित फ़ोन नंबर", send: "सत्यापन कोड भेजें", code: "सत्यापन कोड", verify: "सत्यापित करें और आगे बढ़ें", resend: "नया कोड भेजें", language: "अपनी भाषा चुनें", name: "हम आपको किस नाम से बुलाएँ?", farm: "आपके खेत का नाम क्या है?", farmPhoto: "खेत की फोटो चुनें", farmPhotoHelp: "अपने खेत की प्रोफ़ाइल के लिए खेती की फोटो चुनें।", location: "आपका खेत कहाँ है?", useLocation: "मेरी वर्तमान जगह इस्तेमाल करें", locationSet: "जगह मिल गई। चाहें तो गाँव का नाम लिखें।", continue: "आगे बढ़ें", crops: "आप क्या उगाते हैं?", finish: "मेरा खाता बनाएँ", skip: "फसलें बाद में जोड़ूँगा", changeLanguage: "भाषा बदलें", otpSent: "कोड भेज दिया है। अपना फ़ोन देखें।", locationPermission: "जगह नहीं मिल सकी। लोकेशन की अनुमति दें या गाँव का नाम लिखें।" },
+  mr: { title: "फोन पडताळणी", intro: "प्रवेश करण्यासाठी किंवा शेतकरी खाते तयार करण्यासाठी मोबाइल क्रमांक वापरा.", phone: "देश कोडसह फोन क्रमांक", send: "पडताळणी कोड पाठवा", code: "पडताळणी कोड", verify: "पडताळा आणि पुढे जा", resend: "नवीन कोड पाठवा", language: "तुमची भाषा निवडा", name: "तुम्हाला कोणत्या नावाने हाक मारू?", farm: "तुमच्या शेताचे नाव काय?", farmPhoto: "शेताचा फोटो निवडा", farmPhotoHelp: "तुमच्या शेताच्या प्रोफाइलसाठी शेतीचा फोटो निवडा.", location: "तुमचे शेत कुठे आहे?", useLocation: "माझे सध्याचे स्थान वापरा", locationSet: "स्थान मिळाले. हवे असल्यास गावाचे नाव लिहा.", continue: "पुढे जा", crops: "तुम्ही कोणती पिके घेता?", finish: "माझे खाते तयार करा", skip: "पिके नंतर जोडेन", changeLanguage: "भाषा बदला", otpSent: "कोड पाठवला आहे. फोन तपासा.", locationPermission: "स्थान मिळाले नाही. स्थानाची परवानगी द्या किंवा गावाचे नाव लिहा." },
+  pa: { title: "ਫ਼ੋਨ ਦੀ ਜਾਂਚ", intro: "ਸਾਈਨ ਇਨ ਕਰਨ ਜਾਂ ਕਿਸਾਨ ਖਾਤਾ ਬਣਾਉਣ ਲਈ ਆਪਣਾ ਮੋਬਾਈਲ ਨੰਬਰ ਵਰਤੋ।", phone: "ਦੇਸ਼ ਕੋਡ ਸਮੇਤ ਫ਼ੋਨ ਨੰਬਰ", send: "ਜਾਂਚ ਕੋਡ ਭੇਜੋ", code: "ਜਾਂਚ ਕੋਡ", verify: "ਜਾਂਚੋ ਅਤੇ ਅੱਗੇ ਵਧੋ", resend: "ਨਵਾਂ ਕੋਡ ਭੇਜੋ", language: "ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ", name: "ਅਸੀਂ ਤੁਹਾਨੂੰ ਕਿਸ ਨਾਂ ਨਾਲ ਬੁਲਾਈਏ?", farm: "ਤੁਹਾਡੇ ਖੇਤ ਦਾ ਨਾਂ ਕੀ ਹੈ?", farmPhoto: "ਖੇਤ ਦੀ ਤਸਵੀਰ ਚੁਣੋ", farmPhotoHelp: "ਆਪਣੇ ਖੇਤ ਦੀ ਪ੍ਰੋਫ਼ਾਈਲ ਲਈ ਖੇਤੀ ਦੀ ਤਸਵੀਰ ਚੁਣੋ।", location: "ਤੁਹਾਡਾ ਖੇਤ ਕਿੱਥੇ ਹੈ?", useLocation: "ਮੇਰੀ ਮੌਜੂਦਾ ਥਾਂ ਵਰਤੋ", locationSet: "ਥਾਂ ਮਿਲ ਗਈ। ਚਾਹੋ ਤਾਂ ਪਿੰਡ ਦਾ ਨਾਂ ਲਿਖੋ।", continue: "ਅੱਗੇ ਵਧੋ", crops: "ਤੁਸੀਂ ਕੀ ਉਗਾਉਂਦੇ ਹੋ?", finish: "ਮੇਰਾ ਖਾਤਾ ਬਣਾਓ", skip: "ਫ਼ਸਲਾਂ ਬਾਅਦ ਵਿੱਚ ਜੋੜਾਂਗਾ", changeLanguage: "ਭਾਸ਼ਾ ਬਦਲੋ", otpSent: "ਕੋਡ ਭੇਜ ਦਿੱਤਾ ਹੈ। ਫ਼ੋਨ ਵੇਖੋ।", locationPermission: "ਥਾਂ ਨਹੀਂ ਮਿਲੀ। ਇਜਾਜ਼ਤ ਦਿਓ ਜਾਂ ਪਿੰਡ ਦਾ ਨਾਂ ਲਿਖੋ।" },
+  ta: { title: "தொலைபேசி சரிபார்ப்பு", intro: "உள்நுழைய அல்லது விவசாயி கணக்கை உருவாக்க உங்கள் கைபேசி எண்ணைப் பயன்படுத்தவும்.", phone: "நாட்டுக் குறியீட்டுடன் தொலைபேசி எண்", send: "சரிபார்ப்புக் குறியீட்டை அனுப்பு", code: "சரிபார்ப்புக் குறியீடு", verify: "சரிபார்த்து தொடரவும்", resend: "புதிய குறியீட்டை அனுப்பு", language: "உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்", name: "உங்களை எந்தப் பெயரில் அழைக்கலாம்?", farm: "உங்கள் பண்ணையின் பெயர் என்ன?", farmPhoto: "பண்ணை புகைப்படத்தைத் தேர்ந்தெடுக்கவும்", farmPhotoHelp: "உங்கள் பண்ணை சுயவிவரத்திற்கான விவசாயப் புகைப்படத்தைத் தேர்ந்தெடுக்கவும்.", location: "உங்கள் பண்ணை எங்கே உள்ளது?", useLocation: "எனது தற்போதைய இருப்பிடத்தைப் பயன்படுத்து", locationSet: "இருப்பிடம் பெறப்பட்டது. விரும்பினால் கிராமப் பெயரைச் சேர்க்கவும்.", continue: "தொடரவும்", crops: "நீங்கள் என்ன பயிரிடுகிறீர்கள்?", finish: "எனது கணக்கை உருவாக்கு", skip: "பயிர்களைப் பிறகு சேர்க்கிறேன்", changeLanguage: "மொழியை மாற்று", otpSent: "குறியீடு அனுப்பப்பட்டது. உங்கள் தொலைபேசியைப் பாருங்கள்.", locationPermission: "இருப்பிடத்தைப் பெற முடியவில்லை. அனுமதி அளிக்கவும் அல்லது கிராமப் பெயரை உள்ளிடவும்." },
+  te: { title: "ఫోన్ ధృవీకరణ", intro: "సైన్ ఇన్ చేయడానికి లేదా రైతు ఖాతా సృష్టించడానికి మీ మొబైల్ నంబర్ వాడండి.", phone: "దేశ కోడ్‌తో ఫోన్ నంబర్", send: "ధృవీకరణ కోడ్ పంపండి", code: "ధృవీకరణ కోడ్", verify: "ధృవీకరించి కొనసాగండి", resend: "కొత్త కోడ్ పంపండి", language: "మీ భాషను ఎంచుకోండి", name: "మిమ్మల్ని ఏ పేరుతో పిలవాలి?", farm: "మీ పొలం పేరు ఏమిటి?", farmPhoto: "పొలం ఫోటోను ఎంచుకోండి", farmPhotoHelp: "మీ పొలం ప్రొఫైల్ కోసం వ్యవసాయ ఫోటోను ఎంచుకోండి.", location: "మీ పొలం ఎక్కడ ఉంది?", useLocation: "నా ప్రస్తుత స్థానాన్ని వాడండి", locationSet: "స్థానం పొందబడింది. కావాలంటే గ్రామం పేరు జోడించండి.", continue: "కొనసాగండి", crops: "మీరు ఏ పంటలు పండిస్తారు?", finish: "నా ఖాతా సృష్టించండి", skip: "పంటలను తర్వాత జోడిస్తాను", changeLanguage: "భాష మార్చండి", otpSent: "కోడ్ పంపబడింది. మీ ఫోన్ చూడండి.", locationPermission: "స్థానం పొందలేకపోయాం. అనుమతి ఇవ్వండి లేదా గ్రామం పేరు నమోదు చేయండి." }
+};
+const gpsFarmNames = { en: "My farm", gu: "મારું ખેતર", hi: "मेरा खेत", mr: "माझे शेत", pa: "ਮੇਰਾ ਖੇਤ", ta: "என் பண்ணை", te: "నా పొలం" };
+const signupCropPhotoOptions = [
+  ["Rice", "assets/rice-field.jpg"],
+  ["Wheat", "assets/wheat-field.jpg"],
+  ["Cotton", "assets/cotton-field.jpg"],
+  ["Maize", "assets/maize-field.jpg"],
+  ["Vegetables", "assets/vegetables.jpg"],
+  ["Groundnut", "assets/groundnut-field.jpg"]
+];
+function authText(key) {
+  if (key === "gpsFarm") return gpsFarmNames[state.language] || authFlowCopy.en.gpsFarm;
+  return (authFlowCopy[state.language] || authFlowCopy.en)[key] || authFlowCopy.en[key] || key;
+}
 function renderAuth() {
-  if (state.googlePending) return renderGoogleProfileSetup();
-  const register = state.authMode === "register";
-  return `<section class="auth-panel"><div class="auth-mark">${icon("agriculture")}</div><span class="eyebrow">${t("brandTagline")}</span><h1>${t("authTitle")}</h1><p>${t("authIntro")}</p>
-    <form id="auth-form" class="auth-form">
-      ${register ? `<div class="form-field"><label for="auth-name">${t("authName")}</label><input id="auth-name" name="name" autocomplete="name" required minlength="2" maxlength="80"></div><div class="form-field"><label for="auth-farm-name">${t("farmNameLabel")}</label><input id="auth-farm-name" name="farmName" autocomplete="organization" required minlength="2" maxlength="120"><small>${t("farmNameHelp")}</small></div>` : ""}
-      ${register ? `<div class="form-field"><label for="auth-phone">${t("authPhone")}</label><input id="auth-phone" name="phone" type="tel" autocomplete="tel" required></div><div class="form-field"><label for="auth-email">${t("authEmail")}</label><input id="auth-email" name="email" type="email" autocomplete="email"></div>` : `<div class="form-field"><label for="auth-identifier">${t("authIdentifier")}</label><input id="auth-identifier" name="identifier" autocomplete="username" required></div>`}
-      <div class="form-field"><label for="auth-password">${t("authPassword")}</label><input id="auth-password" name="password" type="password" autocomplete="${register ? "new-password" : "current-password"}" minlength="8" required><small>${t("authPasswordHint")}</small></div>
-      ${register ? `<div class="form-field"><label for="auth-location">${t("authLocation")}</label><input id="auth-location" name="location" value="${escapeHtml(state.profile.location || "")}" required minlength="2"></div>` : ""}
-      <button class="primary-button auth-submit" type="submit">${register ? t("authCreate") : t("authSignIn")}</button>
-    </form>
-    <div class="auth-divider"><span>${t("authOr")}</span></div>
-    <button class="google-button" type="button" ${state.googleOAuthAvailable ? 'data-action="google-signin"' : "disabled"}><span class="google-mark" aria-hidden="true">G</span>${t("authContinueGoogle")}</button>
-    ${state.googleOAuthAvailable ? "" : `<p class="auth-provider-note">${t("authGooglePending")}</p>`}
-    <button class="text-button auth-toggle" data-auth-mode="${register ? "login" : "register"}">${register ? t("authToLogin") : t("authToRegister")}</button>
+  if (state.signup) return renderSignupOnboarding();
+  if (state.otpChallengeId) {
+    return `<section class="auth-panel"><div class="auth-mark">${icon("verified_user")}</div><span class="eyebrow">${t("brandTagline")}</span><h1>${authText("title")}</h1><p>${authText("otpSent")} ${escapeHtml(state.otpPhone)}</p>
+      <form id="otp-verify-form" class="auth-form"><div class="form-field"><label for="otp-code">${authText("code")}</label><input id="otp-code" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,8}" required autofocus></div>
+      <button class="primary-button auth-submit" type="submit">${authText("verify")}</button></form>
+      <button class="text-button" type="button" data-action="otp-resend">${authText("resend")}</button>
+    </section>`;
+  }
+  return `<section class="auth-panel"><div class="auth-mark">${icon("agriculture")}</div><span class="eyebrow">${t("brandTagline")}</span><h1>${authText("title")}</h1><p>${authText("intro")}</p>
+    <form id="otp-send-form" class="auth-form"><div class="form-field"><label for="auth-phone">${authText("phone")}</label><input id="auth-phone" name="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210" required></div><button class="primary-button auth-submit" type="submit">${authText("send")}</button></form>
   </section>`;
 }
-function renderGoogleProfileSetup() {
-  const profile = state.googlePending;
-  return `<section class="auth-panel"><div class="auth-mark">${icon("agriculture")}</div><span class="eyebrow">${t("brandTagline")}</span><h1>${t("googleProfileTitle")}</h1><p>${t("googleProfileIntro")}</p>
-    <form id="google-complete-form" class="auth-form">
-      <div class="form-field"><label for="google-name">${t("authName")}</label><input id="google-name" name="name" value="${escapeHtml(profile.name || "")}" autocomplete="name" required minlength="2" maxlength="80"></div>
-      <div class="form-field"><label for="google-farm-name">${t("farmNameLabel")}</label><input id="google-farm-name" name="farmName" autocomplete="organization" required minlength="2" maxlength="120"><small>${t("farmNameHelp")}</small></div>
-      <div class="form-field"><label for="google-email">${t("authEmail")}</label><input id="google-email" type="email" value="${escapeHtml(profile.email)}" readonly></div>
-      <div class="form-field"><label for="google-phone">${t("authPhone")}</label><input id="google-phone" name="phone" type="tel" autocomplete="tel" required></div>
-      <div class="form-field"><label for="google-location">${t("authLocation")}</label><input id="google-location" name="location" autocomplete="address-level2" required minlength="2"></div>
-      <button class="primary-button auth-submit" type="submit">${t("googleComplete")}</button>
-      <button class="text-button auth-toggle" type="button" data-action="google-cancel">${t("cancel")}</button>
-    </form>
-  </section>`;
+function renderSignupOnboarding() {
+  const signup = state.signup;
+  const languageOptions = [...document.querySelectorAll("#language-options [data-language]")];
+  if (signup.step === "language") {
+    return `<section class="auth-panel onboarding-panel"><div class="auth-mark">${icon("language")}</div><span class="eyebrow">${t("brandTagline")}</span><h1>${authText("language")}</h1>
+      <div class="signup-language-options">${languageOptions.map(option => `<button type="button" class="secondary-button" data-signup-language="${escapeHtml(option.dataset.language)}">${escapeHtml(option.textContent.trim())}</button>`).join("")}</div><button class="text-button" type="button" data-action="signup-back-to-phone">${t("cancel")}</button></section>`;
+  }
+  const step = signup.step === "name" ? "name" : signup.step === "location" ? "location" : "crops";
+  if (step === "name") {
+    return `<section class="auth-panel onboarding-panel"><div class="onboarding-tools"><span class="eyebrow">${authText("language")}: ${escapeHtml(languageOptions.find(option => option.dataset.language === state.language)?.textContent.trim() || state.language)}</span><button class="text-button" type="button" data-action="signup-change-language">${authText("changeLanguage")}</button></div><h1>${authText("name")}</h1><form id="signup-name-form" class="auth-form"><div class="form-field"><label for="signup-name">${t("authName")}</label><input id="signup-name" name="name" autocomplete="name" value="${escapeHtml(signup.name || "")}" minlength="2" maxlength="80" required></div><div class="form-field"><label for="signup-farm">${authText("farm")}</label><input id="signup-farm" name="farmName" autocomplete="organization" value="${escapeHtml(signup.farmName || "")}" minlength="2" maxlength="120" required></div><fieldset class="signup-photo-fieldset"><legend>${authText("farmPhoto")}</legend><p>${authText("farmPhotoHelp")}</p><div class="signup-photo-options">${signupCropPhotoOptions.map(([crop, photo]) => {
+      const label = window.marketLocalization.localizeProduceName(crop, state.language);
+      return `<label class="signup-photo-option"><input type="radio" name="farmPhoto" value="${photo}" aria-label="${escapeHtml(label)}" ${signup.farmPhoto === photo ? "checked" : ""}><img src="${photo}" alt="" loading="lazy"><span>${escapeHtml(label)}</span></label>`;
+    }).join("")}</div></fieldset><button class="primary-button auth-submit">${authText("continue")}</button></form></section>`;
+  }
+  if (step === "location") {
+    return `<section class="auth-panel onboarding-panel"><h1>${authText("location")}</h1><form id="signup-location-form" class="auth-form"><div class="form-field"><label for="signup-location">${t("location")}</label><input id="signup-location" name="location" autocomplete="address-level2" value="${escapeHtml(signup.location || "")}" minlength="2" maxlength="120" required></div><button class="secondary-button" type="button" data-action="signup-location">${icon("my_location")} ${authText("useLocation")}</button><p class="demo-note" id="signup-location-status">${signup.latitude !== null ? authText("locationSet") : ""}</p><button class="primary-button auth-submit">${authText("continue")}</button></form></section>`;
+  }
+  return `<section class="auth-panel onboarding-panel"><h1>${authText("crops")}</h1><form id="signup-crops-form" class="auth-form"><div class="signup-crop-options">${signupCropPhotoOptions.map(([crop, photo]) => `<label class="signup-crop-option"><input type="checkbox" name="crops" value="${crop}" ${signup.crops.includes(crop) ? "checked" : ""}><img src="${photo}" alt="" loading="lazy"><span>${escapeHtml(window.marketLocalization.localizeProduceName(crop, state.language))}</span></label>`).join("")}</div><button class="primary-button auth-submit">${authText("finish")}</button><button class="text-button" type="button" data-action="signup-skip-crops">${authText("skip")}</button></form></section>`;
 }
 async function answerQuestion(question) {
   const answer = document.querySelector("#assistant-answer");
@@ -1630,14 +1651,22 @@ document.addEventListener("click", async event => {
     }
     return;
   }
-  if (event.target.closest("[data-close]") || event.target.closest(".modal-close")) {
-    closeTaskDeleteConfirmation(document.querySelector(".modal-backdrop"));
+  const signupLanguage = event.target.closest("[data-signup-language]");
+  if (signupLanguage && state.signup) {
+    try {
+      const language = signupLanguage.dataset.signupLanguage;
+      await api("/auth/signup/language", { method: "POST", body: JSON.stringify({ language }) });
+      state.language = language;
+      state.signup.language = language;
+      state.signup.step = "name";
+      render();
+    } catch (error) {
+      showToast(error.message);
+    }
     return;
   }
-  const authToggle = event.target.closest("[data-auth-mode]");
-  if (authToggle) {
-    state.authMode = authToggle.dataset.authMode;
-    render();
+  if (event.target.closest("[data-close]") || event.target.closest(".modal-close")) {
+    closeTaskDeleteConfirmation(document.querySelector(".modal-backdrop"));
     return;
   }
   if (event.target.closest("#signout-button")) {
@@ -1658,9 +1687,12 @@ document.addEventListener("click", async event => {
     }
     if (state.reminderTimer) clearInterval(state.reminderTimer);
     state.language = "en";
-    localStorage.setItem("kv-language", "en");
+    localStorage.removeItem("kv-language");
     state.user = null;
-    state.profile = { name: "", farmName: "", location: "", phone: "", email: "", language: "en" };
+    state.profile = { name: "", farmName: "", location: "", phone: "", language: "en", farmPhoto: null, latitude: null, longitude: null };
+    state.otpChallengeId = "";
+    state.otpPhone = "";
+    state.signup = null;
     state.crops = [];
     state.tasks = [];
     state.listings = [];
@@ -1668,7 +1700,7 @@ document.addEventListener("click", async event => {
     state.briefing = "";
     state.briefingLoaded = false;
     state.pushSubscription = null;
-    state.authMode = "login";
+    state.currentLocation = null;
     render();
     if (subscriptionError) showToast(subscriptionError);
     return;
@@ -1776,14 +1808,45 @@ document.addEventListener("click", async event => {
     return;
   }
   const action = event.target.closest("[data-action]")?.dataset.action;
-  if (action === "google-signin") {
-    window.location.assign("/api/auth/google/start");
+  if (action === "otp-resend") {
+    try {
+      const result = await api("/auth/otp/send", { method: "POST", body: JSON.stringify({ phone: state.otpPhone }) });
+      state.otpChallengeId = result.challengeId;
+      render();
+      showToast(authText("otpSent"));
+    } catch (error) {
+      showToast(error.message);
+    }
     return;
   }
-  if (action === "google-cancel") {
+  if (action === "signup-change-language" && state.signup) {
+    state.signup.step = "language";
+    render();
+    return;
+  }
+  if (action === "signup-location" && state.signup) {
     try {
-      await api("/auth/google/cancel", { method: "POST" });
-      state.googlePending = null;
+      const location = await window.kvLocation.request();
+      state.signup.latitude = location.latitude;
+      state.signup.longitude = location.longitude;
+      state.signup.location = state.signup.location || authText("gpsFarm");
+      render();
+    } catch (error) {
+      showToast(error.code ? authText("locationPermission") : error.message);
+    }
+    return;
+  }
+  if (action === "signup-skip-crops" && state.signup) {
+    state.signup.crops = [];
+    document.querySelector("#signup-crops-form").requestSubmit();
+    return;
+  }
+  if (action === "signup-back-to-phone") {
+    state.otpChallengeId = "";
+    state.otpPhone = "";
+    state.signup = null;
+    try {
+      await api("/auth/signup/cancel", { method: "POST" });
       render();
     } catch (error) {
       showToast(error.message);
@@ -1822,29 +1885,38 @@ document.addEventListener("click", async event => {
   if (event.target.closest("#repeat-greeting")) speakGreeting();
 });
 document.addEventListener("submit", async event => {
-  if (event.target.id === "google-complete-form") {
+  if (event.target.id === "otp-send-form") {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.target));
+    try {
+      const result = await api("/auth/otp/send", { method: "POST", body: JSON.stringify({ phone: values.phone }) });
+      state.otpPhone = values.phone.trim();
+      state.otpChallengeId = result.challengeId;
+      render();
+      showToast(authText("otpSent"));
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
+  if (event.target.id === "otp-verify-form") {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.target));
     state.loading = true;
     render();
     try {
-      const result = await api("/auth/google/complete", {
+      const result = await api("/auth/otp/verify", {
         method: "POST",
-        body: JSON.stringify({ ...values, language: state.language })
+        body: JSON.stringify({ phone: state.otpPhone, otp: values.otp, challengeId: state.otpChallengeId })
       });
-      state.user = result.user;
-      state.profile = result.user;
-      state.language = result.user.language;
-      localStorage.setItem("kv-language", state.language);
-      state.googlePending = null;
-      state.googleFlowMessage = "";
-      state.loading = false;
-      if (continueToBazaarIfRequested()) return;
-      window.history.replaceState({}, "", window.location.pathname);
-      await loadFarmData();
-      await registerServiceWorker();
-      startReminderPolling();
-      setTimeout(speakGreeting, 450);
+      if (result.user) {
+        await activateAuthenticatedUser(result.user);
+      } else {
+        state.signup = { step: "language", phone: result.phone, language: null, name: "", farmName: "", location: "", latitude: null, longitude: null, crops: [], farmPhoto: "assets/wheat-field.jpg" };
+        state.otpChallengeId = "";
+        state.loading = false;
+        render();
+      }
     } catch (error) {
       state.loading = false;
       render();
@@ -1852,30 +1924,39 @@ document.addEventListener("submit", async event => {
     }
     return;
   }
-  if (event.target.id === "auth-form") {
+  if (event.target.id === "signup-name-form" && state.signup) {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.target));
-    const registering = state.authMode === "register";
-    const path = registering ? "/auth/register" : "/auth/login";
-    const payload = registering
-      ? { ...values, language: state.language }
-      : { identifier: values.identifier, password: values.password };
+    Object.assign(state.signup, Object.fromEntries(new FormData(event.target)), { step: "location" });
+    render();
+    return;
+  }
+  if (event.target.id === "signup-location-form" && state.signup) {
+    event.preventDefault();
+    state.signup.location = new FormData(event.target).get("location").trim();
+    state.signup.step = "crops";
+    render();
+    return;
+  }
+  if (event.target.id === "signup-crops-form" && state.signup) {
+    event.preventDefault();
+    const formData = new FormData(event.target);
+    state.signup.crops = formData.getAll("crops");
     state.loading = true;
     render();
-    setCurrentLocation(false);
     try {
-      const result = await api(path, { method: "POST", body: JSON.stringify(payload) });
-      state.user = result.user;
-      state.profile = result.user;
-      state.language = result.user.language;
-      localStorage.setItem("kv-language", state.language);
-      state.loading = false;
-      state.briefingLoaded = false;
-      if (continueToBazaarIfRequested()) return;
-      await loadFarmData();
-      await registerServiceWorker();
-      startReminderPolling();
-      setTimeout(speakGreeting, 450);
+      const result = await api("/auth/signup/complete", {
+        method: "POST",
+        body: JSON.stringify({
+          name: state.signup.name,
+          farmName: state.signup.farmName,
+          location: state.signup.location,
+          latitude: state.signup.latitude,
+          longitude: state.signup.longitude,
+          crops: state.signup.crops,
+          farmPhoto: state.signup.farmPhoto
+        })
+      });
+      await activateAuthenticatedUser(result.user);
     } catch (error) {
       state.loading = false;
       render();

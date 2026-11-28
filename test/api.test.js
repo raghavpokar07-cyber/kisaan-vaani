@@ -5,10 +5,17 @@ const { createApp } = require("../server");
 
 const db = new Database(":memory:");
 const bazaarOrigin = "https://kisaan-bazaar.onrender.com";
-const app = createApp({ db, jwtSecret: "test-secret-with-sufficient-length", bazaarOrigin });
+const otpProvider = {
+  send: async () => {},
+  verify: async (phone, otp) => {
+    if (otp !== "123456") throw Object.assign(new Error("Invalid test OTP."), { status: 401 });
+  }
+};
+const app = createApp({ db, jwtSecret: "test-secret-with-sufficient-length", bazaarOrigin, otpProvider, otpSendLimit: 50 });
 let server;
 let baseUrl;
 let cookie = "";
+let firstBazaarAccessToken = "";
 
 before(async () => {
   server = app.listen(0);
@@ -31,6 +38,55 @@ async function request(path, options = {}) {
     }
   });
   return response;
+}
+
+function cookieValue(response, name) {
+  const setCookie = response.headers.get("set-cookie") || "";
+  const match = setCookie.match(new RegExp(`(?:^|,\\s*)${name}=([^;,]*)`));
+  assert.ok(match, `${name} cookie should be set`);
+  return `${name}=${match[1]}`;
+}
+
+async function signupFarmer({ phone, name = "Test Farmer", farmName = "Test Farms", location = "Anand", language = "en", crops = [], farmPhoto = "assets/wheat-field.jpg" }) {
+  const sent = await request("/api/auth/otp/send", { method: "POST", body: JSON.stringify({ phone }) });
+  assert.equal(sent.status, 202);
+  const { challengeId } = await sent.json();
+  const verified = await request("/api/auth/otp/verify", {
+    method: "POST",
+    body: JSON.stringify({ phone, otp: "123456", challengeId })
+  });
+  assert.equal(verified.status, 200);
+  assert.equal((await verified.json()).needsSignup, true);
+  cookie = cookieValue(verified, "kv_signup_pending");
+  const chooseLanguage = await request("/api/auth/signup/language", {
+    method: "POST",
+    body: JSON.stringify({ language })
+  });
+  assert.equal(chooseLanguage.status, 200);
+  cookie = cookieValue(chooseLanguage, "kv_signup_pending");
+  const complete = await request("/api/auth/signup/complete", {
+    method: "POST",
+    body: JSON.stringify({ name, farmName, location, language, crops, farmPhoto })
+  });
+  assert.equal(complete.status, 201);
+  const result = await complete.json();
+  cookie = cookieValue(complete, "kv_session");
+  return result.user;
+}
+
+async function loginFarmer(phone) {
+  const sent = await request("/api/auth/otp/send", { method: "POST", body: JSON.stringify({ phone }) });
+  assert.equal(sent.status, 202);
+  const { challengeId } = await sent.json();
+  const login = await request("/api/auth/otp/verify", {
+    method: "POST",
+    body: JSON.stringify({ phone, otp: "123456", challengeId })
+  });
+  assert.equal(login.status, 200);
+  const result = await login.json();
+  assert.equal(result.needsSignup, false);
+  cookie = cookieValue(login, "kv_session");
+  return result.user;
 }
 
 test("requires authentication for a farmer's private crops", async () => {
@@ -66,24 +122,12 @@ test("serves public listing photos with a cross-origin resource policy", async (
 });
 
 test("generates crop-linked daily tasks only after crops are registered", async () => {
-  const response = await request("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify({
-      name: "Test Farmer",
-      farmName: "Test Farms",
-      phone: "+919876543210",
-      email: "farmer@example.test",
-      password: "farmer-pass-2026",
-      location: "Anand",
-      language: "en"
-    })
-  });
-  assert.equal(response.status, 201);
-  cookie = response.headers.get("set-cookie").split(";")[0];
-  const user = (await response.json()).user;
+  const user = await signupFarmer({ phone: "+919876543210" });
   assert.equal(user.name, "Test Farmer");
   assert.equal(user.farmName, "Test Farms");
-  assert.equal(user.email, "farmer@example.test");
+  assert.equal(user.phone, "+919876543210");
+  assert.equal(user.farmPhoto, "assets/wheat-field.jpg");
+  assert.equal(Object.hasOwn(user, "email"), false);
 
   const tasksResponse = await request("/api/tasks");
   assert.deepEqual((await tasksResponse.json()).tasks, []);
@@ -125,7 +169,7 @@ test("generates crop-linked daily tasks only after crops are registered", async 
   });
 });
 
-test("lets a signed-in farmer change language repeatedly, persists it, and resets to English on logout", async () => {
+test("lets a signed-in farmer change language repeatedly and retains it after logout", async () => {
   for (const language of ["hi", "gu", "ta"]) {
     const update = await request("/api/profile/language", {
       method: "PATCH",
@@ -142,22 +186,15 @@ test("lets a signed-in farmer change language repeatedly, persists it, and reset
   assert.equal(logout.status, 204);
   cookie = "";
 
-  const login = await request("/api/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ identifier: "farmer@example.test", password: "farmer-pass-2026" })
-  });
-  assert.equal(login.status, 200);
-  cookie = login.headers.get("set-cookie").split(";")[0];
-  assert.equal((await login.json()).user.language, "en");
+  const login = await loginFarmer("+919876543210");
+  assert.equal(login.language, "ta");
 });
 
-test("supports email sign-in and shares farm listings with Kisaan Bazaar", async () => {
-  const login = await request("/api/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ identifier: "farmer@example.test", password: "farmer-pass-2026" })
-  });
-  assert.equal(login.status, 200);
-  cookie = login.headers.get("set-cookie").split(";")[0];
+test("supports phone OTP sign-in and shares farm listings with Kisaan Bazaar", async () => {
+  const sessionResponse = await request("/api/auth/me");
+  assert.equal(sessionResponse.status, 200);
+  const { user: login } = await sessionResponse.json();
+  assert.equal(login.phone, "+919876543210");
 
   const listingForm = new FormData();
   listingForm.set("name", "Tomatoes");
@@ -306,8 +343,10 @@ test("links a signed-in Kisaan Vaani account to Kisaan Bazaar with a short-lived
   assert.equal(exchange.status, 200);
   assert.equal(exchange.headers.get("access-control-allow-origin"), bazaarOrigin);
   const linked = await exchange.json();
-  assert.equal(linked.user.email, "farmer@example.test");
+  assert.equal(linked.user.phone, "+919876543210");
+  assert.equal(Object.hasOwn(linked.user, "email"), false);
   assert.ok(linked.accessToken);
+  firstBazaarAccessToken = linked.accessToken;
 
   const reused = await fetch(`${baseUrl}/api/auth/bazaar/exchange`, {
     method: "POST",
@@ -350,70 +389,48 @@ test("links a signed-in Kisaan Vaani account to Kisaan Bazaar with a short-lived
   assert.equal(rejectedReturn.status, 400);
 });
 
-test("keeps separate Bazaar account tokens and Bazaar login separate from Vaani sessions", async () => {
-  const secondRegister = await request("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify({
-      name: "Second Farmer",
-      farmName: "Second Farms",
-      phone: "+919876543299",
-      email: "second-farmer@example.test",
-      password: "second-pass-2026",
-      location: "Ahmedabad",
-      language: "gu"
-    })
+let secondFarmerId;
+test("keeps separate Bazaar account tokens isolated between farmers", async () => {
+  const secondFarmer = await signupFarmer({
+    phone: "+919876543299",
+    name: "Second Farmer",
+    farmName: "Second Farms",
+    location: "Ahmedabad",
+    language: "gu"
   });
-  assert.equal(secondRegister.status, 201);
-
-  const secondLogin = await fetch(`${baseUrl}/api/auth/bazaar/login`, {
+  secondFarmerId = secondFarmer.id;
+  assert.doesNotMatch(cookie, /kv_signup_pending/);
+  const start = await fetch(`${baseUrl}/api/auth/bazaar/start?returnTo=${encodeURIComponent(`${bazaarOrigin}/`)}`, {
+    redirect: "manual",
+    headers: { cookie }
+  });
+  const destination = new URL(start.headers.get("location"));
+  const handoff = new URLSearchParams(destination.hash.slice(1)).get("kv_handoff");
+  const exchange = await fetch(`${baseUrl}/api/auth/bazaar/exchange`, {
     method: "POST",
     headers: { origin: bazaarOrigin, "content-type": "application/json" },
-    body: JSON.stringify({ identifier: "second-farmer@example.test", password: "second-pass-2026" })
+    body: JSON.stringify({ token: handoff })
   });
-  assert.equal(secondLogin.status, 200);
-  assert.doesNotMatch(secondLogin.headers.get("set-cookie") || "", /kv_session=/);
-  const second = await secondLogin.json();
+  assert.equal(exchange.status, 200);
+  assert.doesNotMatch(exchange.headers.get("set-cookie") || "", /kv_session=/);
+  const second = await exchange.json();
+  assert.equal(second.user.id, secondFarmer.id);
+  assert.notEqual(second.accessToken, firstBazaarAccessToken);
 
   const secondProfile = await fetch(`${baseUrl}/api/auth/bazaar/me`, {
     headers: { origin: bazaarOrigin, authorization: `Bearer ${second.accessToken}` }
   });
-  assert.equal(secondProfile.status, 200);
-  assert.equal((await secondProfile.json()).user.email, "second-farmer@example.test");
-
+  assert.equal((await secondProfile.json()).user.id, secondFarmer.id);
   const firstProfile = await fetch(`${baseUrl}/api/auth/bazaar/me`, {
-    headers: { origin: bazaarOrigin, authorization: `Bearer ${second.accessToken}mismatch` }
+    headers: { origin: bazaarOrigin, authorization: `Bearer ${firstBazaarAccessToken}` }
   });
-  assert.equal(firstProfile.status, 401);
+  assert.equal((await firstProfile.json()).user.phone, "+919876543210");
 });
 
-test("rejects duplicate phone numbers and invalid task input", async () => {
-  const duplicate = await request("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify({
-      name: "Another Farmer",
-      farmName: "Another Farm",
-      phone: "+919876543210",
-      password: "farmer-pass-2026",
-      location: "Anand",
-      language: "en"
-    })
-  });
-  assert.equal(duplicate.status, 409);
-
-  const duplicateEmail = await request("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify({
-      name: "Another Farmer",
-      farmName: "Another Farm",
-      phone: "+919876543211",
-      email: "farmer@example.test",
-      password: "farmer-pass-2026",
-      location: "Anand",
-      language: "en"
-    })
-  });
-  assert.equal(duplicateEmail.status, 409);
-
+test("phone OTP resolves an existing number to its existing account", async () => {
+  const existingFarmer = await loginFarmer("+919876543299");
+  assert.equal(existingFarmer.id, secondFarmerId);
+  assert.equal(existingFarmer.name, "Second Farmer");
   const invalidTask = await request("/api/tasks", {
     method: "POST",
     body: JSON.stringify({ title: "x" })
@@ -422,6 +439,8 @@ test("rejects duplicate phone numbers and invalid task input", async () => {
 });
 
 test("generates a personalized welcome and pronunciation-aware speech through OpenAI", async () => {
+  const farmer = await loginFarmer("+919876543210");
+  assert.equal(farmer.name, "Test Farmer");
   const originalFetch = global.fetch;
   const originalApiKey = process.env.OPENAI_API_KEY;
   const providerCalls = [];
@@ -749,116 +768,69 @@ test("reports push setup without exposing VAPID keys", async () => {
   }
 });
 
-test("keeps Google sign-in disabled until its client is configured", async () => {
-  const originalClientId = process.env.GOOGLE_CLIENT_ID;
-  const originalClientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const originalRedirectUri = process.env.GOOGLE_REDIRECT_URI;
-  delete process.env.GOOGLE_CLIENT_ID;
-  delete process.env.GOOGLE_CLIENT_SECRET;
-  delete process.env.GOOGLE_REDIRECT_URI;
-  try {
-    const configResponse = await request("/api/auth/google/config");
-    assert.deepEqual(await configResponse.json(), { configured: false });
-    const startResponse = await request("/api/auth/google/start", { redirect: "manual" });
-    assert.equal(startResponse.status, 302);
-    assert.equal(startResponse.headers.get("location"), "/?google=unavailable");
-  } finally {
-    if (originalClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
-    else process.env.GOOGLE_CLIENT_ID = originalClientId;
-    if (originalClientSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
-    else process.env.GOOGLE_CLIENT_SECRET = originalClientSecret;
-    if (originalRedirectUri === undefined) delete process.env.GOOGLE_REDIRECT_URI;
-    else process.env.GOOGLE_REDIRECT_URI = originalRedirectUri;
-  }
-});
+test("requires a fresh phone OTP and language selection before signup completion", async () => {
+  const removedGoogleRoute = await request("/api/auth/google/config");
+  assert.equal(removedGoogleRoute.status, 404);
 
-test("completes Google OAuth with state validation and required farmer details", async () => {
-  const originalFetch = global.fetch;
-  const originalClientId = process.env.GOOGLE_CLIENT_ID;
-  const originalClientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const originalRedirectUri = process.env.GOOGLE_REDIRECT_URI;
-  const upstreamCalls = [];
-  process.env.GOOGLE_CLIENT_ID = "test-google-client-id";
-  process.env.GOOGLE_CLIENT_SECRET = "test-google-client-secret";
-  process.env.GOOGLE_REDIRECT_URI = "http://localhost:3000/api/auth/google/callback";
-  global.fetch = async (url, options) => {
-    if (String(url).startsWith("https://oauth2.googleapis.com/")) {
-      upstreamCalls.push("token");
-      const body = new URLSearchParams(options.body);
-      assert.equal(body.get("client_id"), "test-google-client-id");
-      assert.equal(body.get("client_secret"), "test-google-client-secret");
-      assert.equal(body.get("code"), "mock-google-code");
-      return new Response(JSON.stringify({ access_token: "mock-google-access-token" }), {
-        status: 200,
-        headers: { "content-type": "application/json" }
-      });
-    }
-    if (String(url).startsWith("https://openidconnect.googleapis.com/")) {
-      upstreamCalls.push("profile");
-      assert.equal(options.headers.authorization, "Bearer mock-google-access-token");
-      return new Response(JSON.stringify({
-        sub: "mock-google-subject",
-        email: "new-google-farmer@example.test",
-        email_verified: true,
-        name: "Google Farmer"
-      }), { status: 200, headers: { "content-type": "application/json" } });
-    }
-    return originalFetch(url, options);
-  };
-  try {
-    const rejectedStart = await request("/api/auth/google/start", { redirect: "manual" });
-    const rejectedCookie = rejectedStart.headers.get("set-cookie").match(/kv_google_state=([^;]+)/)[1];
-    const rejectedState = new URL(rejectedStart.headers.get("location")).searchParams.get("state");
-    const rejectedCallback = await request(`/api/auth/google/callback?code=mock-google-code&state=${rejectedState}mismatch`, {
-      redirect: "manual",
-      headers: { cookie: `kv_google_state=${rejectedCookie}` }
-    });
-    assert.equal(rejectedCallback.headers.get("location"), "/?google=failed");
-    assert.deepEqual(upstreamCalls, []);
+  const phone = "+919876543211";
+  const sent = await request("/api/auth/otp/send", { method: "POST", body: JSON.stringify({ phone }) });
+  assert.equal(sent.status, 202);
+  const { challengeId } = await sent.json();
+  const invalidOtp = await request("/api/auth/otp/verify", {
+    method: "POST",
+    body: JSON.stringify({ phone, otp: "000000", challengeId })
+  });
+  assert.equal(invalidOtp.status, 401);
+  const verified = await request("/api/auth/otp/verify", {
+    method: "POST",
+    body: JSON.stringify({ phone, otp: "123456", challengeId })
+  });
+  assert.equal(verified.status, 200);
+  assert.equal((await verified.json()).needsSignup, true);
+  const pendingCookie = cookieValue(verified, "kv_signup_pending");
+  assert.doesNotMatch(verified.headers.get("set-cookie"), /kv_session=/);
 
-    const startResponse = await request("/api/auth/google/start", { redirect: "manual" });
-    const stateCookie = startResponse.headers.get("set-cookie").match(/kv_google_state=([^;]+)/)[1];
-    const state = new URL(startResponse.headers.get("location")).searchParams.get("state");
-    const callbackResponse = await request(`/api/auth/google/callback?code=mock-google-code&state=${state}`, {
-      redirect: "manual",
-      headers: { cookie: `kv_google_state=${stateCookie}` }
-    });
-    assert.equal(callbackResponse.status, 302);
-    assert.equal(callbackResponse.headers.get("location"), "/?google=complete-profile");
-    const pendingCookie = callbackResponse.headers.get("set-cookie").match(/kv_google_pending=([^;]+)/)[1];
-    const pendingHeader = `kv_google_pending=${pendingCookie}`;
+  const missingLanguage = await request("/api/auth/signup/complete", {
+    method: "POST",
+    headers: { cookie: pendingCookie },
+    body: JSON.stringify({ name: "New Farmer", farmName: "New Farm", location: "Anand" })
+  });
+  assert.equal(missingLanguage.status, 400);
 
-    const pendingResponse = await request("/api/auth/google/pending", { headers: { cookie: pendingHeader } });
-    assert.deepEqual(await pendingResponse.json(), {
-      profile: { email: "new-google-farmer@example.test", name: "Google Farmer" }
-    });
-    const invalidDetails = await request("/api/auth/google/complete", {
-      method: "POST",
-      headers: { cookie: pendingHeader },
-      body: JSON.stringify({ phone: "12", location: "Anand", language: "en" })
-    });
-    assert.equal(invalidDetails.status, 400);
-
-    const completeResponse = await request("/api/auth/google/complete", {
-      method: "POST",
-      headers: { cookie: pendingHeader },
-      body: JSON.stringify({ name: "Google Farmer", farmName: "Google Farm", phone: "+919876543211", location: "Anand", language: "en" })
-    });
-    assert.equal(completeResponse.status, 201);
-    const account = (await completeResponse.json()).user;
-    assert.equal(account.email, "new-google-farmer@example.test");
-    assert.equal(account.farmName, "Google Farm");
-    assert.equal(account.phone, "+919876543211");
-    assert.equal(account.location, "Anand");
-    assert.match(completeResponse.headers.get("set-cookie"), /kv_session=[^;]+/);
-    assert.deepEqual(upstreamCalls, ["token", "profile"]);
-  } finally {
-    global.fetch = originalFetch;
-    if (originalClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
-    else process.env.GOOGLE_CLIENT_ID = originalClientId;
-    if (originalClientSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
-    else process.env.GOOGLE_CLIENT_SECRET = originalClientSecret;
-    if (originalRedirectUri === undefined) delete process.env.GOOGLE_REDIRECT_URI;
-    else process.env.GOOGLE_REDIRECT_URI = originalRedirectUri;
-  }
+  const language = await request("/api/auth/signup/language", {
+    method: "POST",
+    headers: { cookie: pendingCookie },
+    body: JSON.stringify({ language: "gu" })
+  });
+  assert.equal(language.status, 200);
+  const updatedPendingCookie = cookieValue(language, "kv_signup_pending");
+  const invalidPhoto = await request("/api/auth/signup/complete", {
+    method: "POST",
+    headers: { cookie: updatedPendingCookie },
+    body: JSON.stringify({ name: "New Farmer", farmName: "New Farm", location: "Anand", farmPhoto: "https://example.test/farm.jpg" })
+  });
+  assert.equal(invalidPhoto.status, 400);
+  const complete = await request("/api/auth/signup/complete", {
+    method: "POST",
+    headers: { cookie: updatedPendingCookie },
+    body: JSON.stringify({
+      name: "New Farmer",
+      farmName: "New Farm",
+      location: "Anand",
+      latitude: 22.5645,
+      longitude: 72.9289,
+      crops: ["Cotton"],
+      farmPhoto: "assets/cotton-field.jpg"
+    })
+  });
+  assert.equal(complete.status, 201);
+  const user = (await complete.json()).user;
+  assert.equal(user.phone, phone);
+  assert.equal(user.language, "gu");
+  assert.equal(user.farmPhoto, "assets/cotton-field.jpg");
+  assert.equal(user.latitude, 22.5645);
+  assert.equal(user.longitude, 72.9289);
+  assert.equal(Object.hasOwn(user, "email"), false);
+  assert.match(complete.headers.get("set-cookie"), /kv_session=[^;]+/);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM crops WHERE user_id = ?").get(user.id)).count, 1);
 });

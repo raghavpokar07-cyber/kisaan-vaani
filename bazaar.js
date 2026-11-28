@@ -105,6 +105,7 @@ function updateAccountUi() {
   accountButton.setAttribute("aria-label", signedInUser ? `Account: ${firstName}` : "Sign in to Kisaan Bazaar");
   signInPanel.hidden = Boolean(signedInUser);
   signedInPanel.hidden = !signedInUser;
+  document.querySelector("[data-action=bazaar-signout]").hidden = sameOriginApi;
   if (signedInUser) {
     document.querySelector("#bazaar-connected-name").textContent = `Welcome, ${firstName}`;
     document.querySelector("#bazaar-connected-detail").textContent = "Your Kisaan Vaani account is connected to Kisaan Bazaar.";
@@ -123,7 +124,7 @@ function openAuthModal() {
   authStatus.textContent = "";
   authModal.hidden = false;
   updateAccountUi();
-  setTimeout(() => (signedInUser ? document.querySelector("#bazaar-manage-account") : document.querySelector("#bazaar-auth-identifier"))?.focus(), 0);
+  setTimeout(() => (signedInUser ? document.querySelector("#bazaar-manage-account") : document.querySelector("[data-action=confirm-vaani-connect]"))?.focus(), 0);
 }
 
 function closeAccountDialogs() {
@@ -133,8 +134,8 @@ function closeAccountDialogs() {
 
 function startVaaniConnection() {
   const vaaniBase = vaaniConfig.farmerAppUrl || apiBaseUrl || window.location.origin;
-  const connectionUrl = new URL("/api/auth/bazaar/start", vaaniBase);
-  connectionUrl.searchParams.set("returnTo", `${window.location.origin}/`);
+  const connectionUrl = new URL("/api/auth/bazaar/start", new URL(vaaniBase, window.location.origin));
+  connectionUrl.searchParams.set("returnTo", new URL(vaaniConfig.bazaarHomeUrl || "/", window.location.origin).href);
   window.location.assign(connectionUrl.toString());
 }
 
@@ -304,28 +305,6 @@ document.querySelector("#clear-search").addEventListener("click", () => {
   if (!usingCurrentLocation) document.querySelector("#search-location").value = "";
   loadListings();
 });
-document.querySelector("#bazaar-auth-form").addEventListener("submit", async event => {
-  event.preventDefault();
-  const submit = event.target.querySelector("button[type=submit]");
-  const values = Object.fromEntries(new FormData(event.target));
-  authStatus.textContent = "";
-  submit.disabled = true;
-  submit.textContent = "Signing in…";
-  try {
-    const result = await bazaarAccountRequest("/api/auth/bazaar/login", {
-      method: "POST",
-      body: JSON.stringify(values)
-    });
-    storeBazaarAccessToken(result.accessToken);
-    applySignedInUser(result.user);
-    event.target.reset();
-  } catch (error) {
-    authStatus.textContent = error.message || "Could not sign in. Please try again.";
-  } finally {
-    submit.disabled = false;
-    submit.textContent = "Sign in";
-  }
-});
 async function setCurrentLocation() {
   locationStatusKey = "locationPrompt";
   updateLocationStatus();
@@ -372,15 +351,9 @@ async function selectLanguage(language) {
   if (!signedInUser) return;
   try {
     const result = sameOriginApi
-      ? await bazaarAccountRequest("/api/profile", {
+      ? await bazaarAccountRequest("/api/profile/language", {
         method: "PATCH",
-        body: JSON.stringify({
-          name: signedInUser.name,
-          farmName: signedInUser.farmName,
-          location: signedInUser.location,
-          email: signedInUser.email || "",
-          language
-        })
+        body: JSON.stringify({ language })
       })
       : await bazaarAccountRequest("/api/auth/bazaar/me", { method: "PATCH", body: JSON.stringify({ language }) });
     applySignedInUser(result.user);
@@ -420,7 +393,6 @@ document.addEventListener("click", async event => {
     storeBazaarAccessToken("");
     signedInUser = null;
     updateAccountUi();
-    if (sameOriginApi) fetch(apiUrl("/api/auth/logout"), { method: "POST", credentials: "same-origin" });
     return;
   }
   const callLink = event.target.closest("[data-copy-phone]");

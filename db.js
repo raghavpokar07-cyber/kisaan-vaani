@@ -10,10 +10,11 @@ function initializeDatabase(db) {
       name TEXT NOT NULL,
       farm_name TEXT NOT NULL DEFAULT '',
       phone TEXT NOT NULL UNIQUE,
-      email TEXT,
-      password_hash TEXT NOT NULL,
       location TEXT NOT NULL,
       language TEXT NOT NULL DEFAULT 'en',
+      farm_photo TEXT,
+      latitude REAL,
+      longitude REAL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS crops (
@@ -82,16 +83,63 @@ function initializeDatabase(db) {
       consumed_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS phone_otp_challenges (
+      id TEXT PRIMARY KEY,
+      phone TEXT NOT NULL,
+      audience TEXT NOT NULL CHECK (audience IN ('vaani', 'bazaar')),
+      expires_at TEXT NOT NULL,
+      verified_at TEXT,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_phone_otp_phone_created ON phone_otp_challenges(phone, created_at);
     CREATE INDEX IF NOT EXISTS idx_crops_user ON crops(user_id);
     CREATE INDEX IF NOT EXISTS idx_tasks_user_due ON tasks(user_id, due_at);
     CREATE INDEX IF NOT EXISTS idx_crop_task_plans_date ON crop_task_plans(plan_date);
     CREATE INDEX IF NOT EXISTS idx_listings_location_status ON produce_listings(location, status);
   `);
   const taskColumns = new Set(db.pragma("table_info(tasks)").map(column => column.name));
-  const userColumns = new Set(db.pragma("table_info(users)").map(column => column.name));
+  let userColumns = new Set(db.pragma("table_info(users)").map(column => column.name));
   const listingColumns = new Set(db.pragma("table_info(produce_listings)").map(column => column.name));
-  if (!userColumns.has("email")) db.exec("ALTER TABLE users ADD COLUMN email TEXT");
+  if (userColumns.has("email") || userColumns.has("password_hash")) {
+    const farmName = userColumns.has("farm_name") ? "farm_name" : "''";
+    const language = userColumns.has("language") ? "language" : "'en'";
+    const farmPhoto = userColumns.has("farm_photo") ? "farm_photo" : "NULL";
+    const latitude = userColumns.has("latitude") ? "latitude" : "NULL";
+    const longitude = userColumns.has("longitude") ? "longitude" : "NULL";
+    const createdAt = userColumns.has("created_at") ? "created_at" : "CURRENT_TIMESTAMP";
+    db.pragma("foreign_keys = OFF");
+    try {
+      db.transaction(() => {
+        db.exec(`
+          CREATE TABLE users_phone_auth (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            farm_name TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL UNIQUE,
+            location TEXT NOT NULL,
+            language TEXT NOT NULL DEFAULT 'en',
+            farm_photo TEXT,
+            latitude REAL,
+            longitude REAL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+          INSERT INTO users_phone_auth (id, name, farm_name, phone, location, language, farm_photo, latitude, longitude, created_at)
+          SELECT id, name, ${farmName}, phone, location, ${language}, ${farmPhoto}, ${latitude}, ${longitude}, ${createdAt}
+          FROM users;
+          DROP TABLE users;
+          ALTER TABLE users_phone_auth RENAME TO users;
+        `);
+      })();
+    } finally {
+      db.pragma("foreign_keys = ON");
+    }
+    userColumns = new Set(db.pragma("table_info(users)").map(column => column.name));
+  }
   if (!userColumns.has("farm_name")) db.exec("ALTER TABLE users ADD COLUMN farm_name TEXT NOT NULL DEFAULT ''");
+  if (!userColumns.has("farm_photo")) db.exec("ALTER TABLE users ADD COLUMN farm_photo TEXT");
+  if (!userColumns.has("latitude")) db.exec("ALTER TABLE users ADD COLUMN latitude REAL");
+  if (!userColumns.has("longitude")) db.exec("ALTER TABLE users ADD COLUMN longitude REAL");
   if (!listingColumns.has("factory_name")) db.exec("ALTER TABLE produce_listings ADD COLUMN factory_name TEXT NOT NULL DEFAULT ''");
   if (!listingColumns.has("latitude")) db.exec("ALTER TABLE produce_listings ADD COLUMN latitude REAL");
   if (!listingColumns.has("longitude")) db.exec("ALTER TABLE produce_listings ADD COLUMN longitude REAL");
@@ -99,7 +147,6 @@ function initializeDatabase(db) {
     db.exec("ALTER TABLE produce_listings ADD COLUMN total_quantity_kg REAL NOT NULL DEFAULT 0 CHECK (total_quantity_kg >= 0)");
   }
   db.exec("UPDATE produce_listings SET total_quantity_kg = quantity_kg WHERE total_quantity_kg = 0");
-  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL AND email != ''");
   db.exec("CREATE INDEX IF NOT EXISTS idx_listings_coordinates_status ON produce_listings(status, latitude, longitude)");
   if (!taskColumns.has("task_key")) db.exec("ALTER TABLE tasks ADD COLUMN task_key TEXT");
   if (!taskColumns.has("last_reminded_at")) db.exec("ALTER TABLE tasks ADD COLUMN last_reminded_at TEXT");

@@ -3,7 +3,6 @@ require("dotenv").config();
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const bcrypt = require("bcryptjs");
 const cookieParser = require("cookie-parser");
 const express = require("express");
 const { rateLimit } = require("express-rate-limit");
@@ -12,6 +11,7 @@ const jwt = require("jsonwebtoken");
 const multer = require("multer");
 const webpush = require("web-push");
 const { openDatabase, initializeDatabase } = require("./db");
+const { sendMsg91Otp, verifyMsg91Otp } = require("./msg91");
 
 const ROOT = __dirname;
 const UPLOAD_DIR = path.join(ROOT, "data", "uploads");
@@ -58,12 +58,6 @@ const LANGUAGE_INSTRUCTIONS = {
 };
 const TRANSCRIPTION_LANGUAGE_CODES = { en: "en", gu: "gu", hi: "hi", mr: "mr", pa: "pa", ta: "ta", te: "te", ja: "ja", ml: "ml", de: "de", fr: "fr", es: "es", "zh-CN": "zh", ko: "ko", "en-GB": "en", "pt-BR": "pt", ne: "ne", kn: "kn", "ms-MY": "ms", af: "af", bn: "bn", ur: "ur" };
 const APP_GUIDE = "Kisaan Vaani app guide: The language picker changes the farmer's chosen language. On Home, tap the microphone and speak; the question is sent automatically when listening finishes, and the assistant replies in text and speech. A Stop speaking button below the answer stops current playback. My Crops stores crop, farm location, sowing date, and growth stage; tap Update stage on a crop card when the farmer confirms that its stage has changed. My Reminders creates a small daily checklist only for registered crops. Tap Complete to finish a task. To remove one, tap Delete, listen to the spoken confirmation, choose Continue, then use the second confirmation box's Delete or No, thanks button. Weather shows local forecasts. Local Market lists produce and lets the farmer manage their own listings. The profile keeps the farmer's private personal name and the public farm/factory name separate. For app-control questions, give short, step-by-step directions in the requested language and do not invent controls.";
-function getGoogleOAuthConfig() {
-  const clientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
-  const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || "").trim();
-  const redirectUri = String(process.env.GOOGLE_REDIRECT_URI || "").trim();
-  return clientId && clientSecret && redirectUri ? { clientId, clientSecret, redirectUri } : null;
-}
 const DAILY_CROP_TASKS = {
   Seedling: ["inspect", "moisture", "field"],
   Vegetative: ["inspect", "moisture", "field"],
@@ -207,14 +201,46 @@ function publicUser(user) {
     name: user.name,
     farmName: user.farm_name || "",
     phone: user.phone,
-    email: user.email || "",
     location: user.location,
-    language: user.language
+    language: user.language,
+    farmPhoto: user.farm_photo || null,
+    latitude: user.latitude ?? null,
+    longitude: user.longitude ?? null
   };
 }
 
+const FARM_PHOTO_PATHS = new Set([
+  "assets/rice-field.jpg",
+  "assets/wheat-field.jpg",
+  "assets/cotton-field.jpg",
+  "assets/maize-field.jpg",
+  "assets/vegetables.jpg",
+  "assets/groundnut-field.jpg"
+]);
+
 function normalizePhone(phone) {
-  return String(phone || "").replace(/[^\d+]/g, "");
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length < 8 || digits.length > 15 || digits.startsWith("0")) return "";
+  return `+${digits}`;
+}
+
+function findUserByPhone(db, phone) {
+  const digits = phone.replace(/\D/g, "");
+  const variants = new Set([digits]);
+  if (digits.startsWith("91") && digits.length === 12) variants.add(digits.slice(2));
+  if (digits.length === 10) variants.add(`91${digits}`);
+  const matches = db.prepare(`
+    SELECT id, name, farm_name, phone, location, language, farm_photo, latitude, longitude
+    FROM users WHERE replace(phone, '+', '') IN (${[...variants].map(() => "?").join(",")})
+    LIMIT 2
+  `).all(...variants);
+  if (matches.length > 1) {
+    const error = new Error("More than one existing account uses this phone number. Contact support before continuing.");
+    error.status = 409;
+    throw error;
+  }
+  return matches[0] || null;
 }
 function distanceInKm(fromLatitude, fromLongitude, toLatitude, toLongitude) {
   const radians = degrees => degrees * Math.PI / 180;
@@ -322,6 +348,7 @@ function createApp(options = {}) {
   }
 
   const secret = options.jwtSecret || process.env.JWT_SECRET || "local-development-secret-change-before-deploy";
+  const otpProvider = options.otpProvider || { send: sendMsg91Otp, verify: verifyMsg91Otp };
   if (process.env.NODE_ENV === "production" && secret === "local-development-secret-change-before-deploy") {
     throw new Error("JWT_SECRET must be set in production.");
   }
@@ -331,7 +358,7 @@ function createApp(options = {}) {
   app.set("trust proxy", 1);
   function bazaarCorsMethods(requestPath) {
     if (requestPath === "/api/market") return ["GET", "OPTIONS"];
-    if (requestPath === "/api/auth/bazaar/login" || requestPath === "/api/auth/bazaar/exchange") return ["POST", "OPTIONS"];
+    if (requestPath === "/api/auth/bazaar/exchange") return ["POST", "OPTIONS"];
     if (requestPath === "/api/auth/bazaar/me") return ["GET", "PATCH", "OPTIONS"];
     return [];
   }
@@ -384,6 +411,20 @@ function createApp(options = {}) {
     legacyHeaders: false,
     message: { error: "Too many sign-in attempts. Try again later." }
   });
+  const otpSendLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: options.otpSendLimit ?? 5,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: "Too many OTP requests. Try again later." }
+  });
+  const otpVerifyLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: "Too many verification attempts. Request a new code later." }
+  });
   const assistantLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 60,
@@ -430,7 +471,7 @@ function createApp(options = {}) {
     if (!token) return null;
     try {
       const payload = jwt.verify(token, secret, { issuer: "kisaan-vaani" });
-      const user = db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(payload.sub);
+      const user = db.prepare("SELECT id, name, farm_name, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?").get(payload.sub);
       return user || null;
     } catch {
       res.clearCookie("kv_session", { ...authCookieOptions, maxAge: undefined });
@@ -462,7 +503,7 @@ function createApp(options = {}) {
         issuer: "kisaan-vaani-bazaar",
         audience: "kisaan-bazaar"
       });
-      return db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(payload.sub) || null;
+      return db.prepare("SELECT id, name, farm_name, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?").get(payload.sub) || null;
     } catch {
       return null;
     }
@@ -501,173 +542,162 @@ function createApp(options = {}) {
     destination.hash = new URLSearchParams({ kv_handoff: handoff }).toString();
     res.redirect(destination.toString());
   }
-  const googleCookieOptions = { ...authCookieOptions, path: "/api/auth/google", maxAge: 10 * 60 * 1000 };
-  function clearGoogleCookies(res) {
-    res.clearCookie("kv_google_state", { ...googleCookieOptions, maxAge: undefined });
-    res.clearCookie("kv_google_pending", { ...googleCookieOptions, maxAge: undefined });
-  }
-  function readGooglePendingProfile(req, res) {
-    const token = req.cookies.kv_google_pending;
+  const signupCookieOptions = { ...authCookieOptions, path: "/api/auth/signup", maxAge: 15 * 60 * 1000 };
+  function readSignupPending(req, res) {
+    const token = req.cookies.kv_signup_pending;
     if (!token) return null;
     try {
-      return jwt.verify(token, secret, { issuer: "kisaan-vaani-google-pending" });
+      return jwt.verify(token, secret, { issuer: "kisaan-vaani-signup" });
     } catch {
-      res.clearCookie("kv_google_pending", { ...googleCookieOptions, maxAge: undefined });
+      res.clearCookie("kv_signup_pending", { ...signupCookieOptions, maxAge: undefined });
       return null;
     }
   }
-  authRouter.get("/google/config", (_req, res) => {
-    res.json({ configured: Boolean(getGoogleOAuthConfig()) });
-  });
-  authRouter.get("/google/start", authLimiter, (req, res) => {
-    const config = getGoogleOAuthConfig();
-    if (!config) return res.redirect("/?google=unavailable");
-    const state = crypto.randomBytes(32).toString("hex");
-    res.cookie("kv_google_state", state, googleCookieOptions);
-    const authorizeUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-    authorizeUrl.search = new URLSearchParams({
-      client_id: config.clientId,
-      redirect_uri: config.redirectUri,
-      response_type: "code",
-      scope: "openid email profile",
-      state,
-      prompt: "select_account"
-    }).toString();
-    res.redirect(authorizeUrl.toString());
-  });
-  authRouter.get("/google/callback", authLimiter, async (req, res) => {
-    const stateCookie = req.cookies.kv_google_state;
-    const returnedState = String(req.query.state || "");
-    const config = getGoogleOAuthConfig();
-    clearGoogleCookies(res);
-    if (!config) return res.redirect("/?google=unavailable");
-    if (!stateCookie || !returnedState || Buffer.byteLength(stateCookie) !== Buffer.byteLength(returnedState) ||
-        !crypto.timingSafeEqual(Buffer.from(stateCookie), Buffer.from(returnedState))) {
-      return res.redirect("/?google=failed");
-    }
-    if (req.query.error || typeof req.query.code !== "string" || !req.query.code) {
-      return res.redirect("/?google=cancelled");
-    }
-    try {
-      const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          client_id: config.clientId,
-          client_secret: config.clientSecret,
-          code: req.query.code,
-          grant_type: "authorization_code",
-          redirect_uri: config.redirectUri
-        }),
-        signal: AbortSignal.timeout(10000)
-      });
-      if (!tokenResponse.ok) throw new Error(`Google token exchange failed (${tokenResponse.status}).`);
-      const token = await tokenResponse.json();
-      if (typeof token.access_token !== "string" || !token.access_token) throw new Error("Google did not return an access token.");
-
-      const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
-        headers: { authorization: `Bearer ${token.access_token}` },
-        signal: AbortSignal.timeout(10000)
-      });
-      if (!profileResponse.ok) throw new Error(`Google profile request failed (${profileResponse.status}).`);
-      const googleProfile = await profileResponse.json();
-      const email = String(googleProfile.email || "").trim().toLowerCase();
-      const emailVerified = googleProfile.email_verified === true || googleProfile.email_verified === "true";
-      if (!emailVerified || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !googleProfile.sub) {
-        throw new Error("Google did not return a verified account.");
-      }
-
-      const user = db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE email = ?").get(email);
-      if (user) {
-        issueSession(res, user);
-        return res.redirect("/");
-      }
-      const pendingToken = jwt.sign({
-        email,
-        name: String(googleProfile.name || "").trim().slice(0, 80),
-        googleSub: String(googleProfile.sub)
-      }, secret, { expiresIn: "10m", issuer: "kisaan-vaani-google-pending" });
-      res.cookie("kv_google_pending", pendingToken, googleCookieOptions);
-      res.redirect("/?google=complete-profile");
-    } catch (error) {
-      console.warn("Google OAuth sign-in failed:", error.message);
-      clearGoogleCookies(res);
-      res.redirect("/?google=failed");
-    }
-  });
-  authRouter.get("/google/pending", (req, res) => {
-    const profile = readGooglePendingProfile(req, res);
-    if (!profile) return res.status(401).json({ error: "Google sign-up expired. Please start again." });
-    res.json({ profile: { email: profile.email, name: profile.name } });
-  });
-  authRouter.post("/google/cancel", (req, res) => {
-    clearGoogleCookies(res);
-    res.status(204).end();
-  });
-  authRouter.post("/google/complete", authLimiter, (req, res) => {
-    const profile = readGooglePendingProfile(req, res);
-    if (!profile) return res.status(401).json({ error: "Google sign-up expired. Please start again." });
-    const name = String(req.body.name || profile.name || "").trim();
-    const farmName = String(req.body.farmName || "").trim();
+  authRouter.post("/otp/send", otpSendLimiter, async (req, res, next) => {
     const phone = normalizePhone(req.body.phone);
-    const email = String(profile.email || "").trim().toLowerCase();
-    const location = String(req.body.location || "").trim();
-    const language = String(req.body.language || "en");
-    if (name.length < 2 || name.length > 80) return res.status(400).json({ error: "Enter a name between 2 and 80 characters." });
-    if (farmName.length < 2 || farmName.length > 120) return res.status(400).json({ error: "Enter a farm or factory name between 2 and 120 characters." });
-    if (!/^\+?\d{8,15}$/.test(phone)) return res.status(400).json({ error: "Enter a valid phone number." });
-    if (location.length < 2 || location.length > 120) return res.status(400).json({ error: "Enter a village, town, or district." });
-    if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
-    if (db.prepare("SELECT id FROM users WHERE phone = ?").get(phone)) return res.status(409).json({ error: "An account with this phone number already exists." });
-    if (db.prepare("SELECT id FROM users WHERE email = ?").get(email)) return res.status(409).json({ error: "An account with this email already exists." });
-
-    const passwordHash = bcrypt.hashSync(crypto.randomBytes(32).toString("hex"), 12);
-    const result = db.prepare("INSERT INTO users (name, farm_name, phone, email, password_hash, location, language) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(name, farmName, phone, email, passwordHash, location, language);
-    const user = db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(result.lastInsertRowid);
-    issueSession(res, user);
-    res.clearCookie("kv_google_pending", { ...googleCookieOptions, maxAge: undefined });
-    res.status(201).json({ user: publicUser(user) });
+    if (!phone) return res.status(400).json({ error: "Enter a valid phone number with country code." });
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - 15 * 60 * 1000).toISOString();
+    const variants = new Set([phone.replace(/\D/g, "")]);
+    if (phone.startsWith("+91")) variants.add(phone.slice(3));
+    const placeholders = [...variants].map(() => "?").join(",");
+    const sentRecently = db.prepare(`
+      SELECT COUNT(*) AS count FROM phone_otp_challenges
+      WHERE replace(phone, '+', '') IN (${placeholders}) AND julianday(created_at) >= julianday(?)
+    `).get(...variants, cutoff).count;
+    if (sentRecently >= 3) return res.status(429).json({ error: "Too many OTP requests for this number. Try again later." });
+    try {
+      await otpProvider.send(phone);
+      const challengeId = crypto.randomUUID();
+      const expiryMinutes = Math.max(1, Math.min(10, Number(process.env.MSG91_OTP_EXPIRY_MINUTES) || 5));
+      const expiresAt = new Date(now.getTime() + expiryMinutes * 60 * 1000).toISOString();
+      const transaction = db.transaction(() => {
+        db.prepare("DELETE FROM phone_otp_challenges WHERE expires_at <= ? OR created_at < ?").run(now.toISOString(), cutoff);
+        db.prepare("DELETE FROM phone_otp_challenges WHERE phone = ? AND verified_at IS NULL").run(phone);
+        db.prepare("INSERT INTO phone_otp_challenges (id, phone, audience, expires_at, created_at) VALUES (?, ?, 'vaani', ?, ?)")
+          .run(challengeId, phone, expiresAt, now.toISOString());
+      });
+      transaction();
+      res.status(202).json({ challengeId, expiresInSeconds: expiryMinutes * 60 });
+    } catch (error) {
+      next(error);
+    }
   });
-  authRouter.post("/register", authLimiter, (req, res) => {
+  authRouter.post("/otp/verify", otpVerifyLimiter, async (req, res, next) => {
+    const challengeId = String(req.body.challengeId || "");
+    const phone = normalizePhone(req.body.phone);
+    const otp = String(req.body.otp || "").replace(/\D/g, "");
+    if (!/^[\da-f-]{36}$/i.test(challengeId) || !phone || !/^\d{4,8}$/.test(otp)) {
+      return res.status(400).json({ error: "Enter your phone number and the verification code." });
+    }
+    const now = new Date().toISOString();
+    const challenge = db.prepare(`
+      SELECT id, attempts FROM phone_otp_challenges
+      WHERE id = ? AND phone = ? AND audience = 'vaani' AND verified_at IS NULL AND expires_at > ?
+    `).get(challengeId, phone, now);
+    if (!challenge) return res.status(401).json({ error: "This verification code expired. Request a new one." });
+    const attempt = db.prepare(`
+      UPDATE phone_otp_challenges SET attempts = attempts + 1
+      WHERE id = ? AND verified_at IS NULL AND expires_at > ? AND attempts < 5
+    `).run(challengeId, now);
+    if (!attempt.changes) return res.status(429).json({ error: "Too many verification attempts. Request a new code." });
+    try {
+      await otpProvider.verify(phone, otp);
+      const verified = db.prepare(`
+        UPDATE phone_otp_challenges SET verified_at = ?
+        WHERE id = ? AND phone = ? AND verified_at IS NULL AND expires_at > ?
+      `).run(now, challengeId, phone, now);
+      if (!verified.changes) return res.status(401).json({ error: "This verification code was already used or expired." });
+      const user = findUserByPhone(db, phone);
+      if (user) {
+        res.clearCookie("kv_signup_pending", { ...signupCookieOptions, maxAge: undefined });
+        issueSession(res, user);
+        return res.json({ user: publicUser(user), needsSignup: false });
+      }
+      const pendingToken = jwt.sign({ phone }, secret, { expiresIn: "15m", issuer: "kisaan-vaani-signup" });
+      res.cookie("kv_signup_pending", pendingToken, signupCookieOptions);
+      return res.json({ needsSignup: true, phone });
+    } catch (error) {
+      if (error.status === 401) return res.status(401).json({ error: "The verification code is incorrect or expired." });
+      next(error);
+    }
+  });
+  authRouter.get("/signup/pending", (req, res) => {
+    const pending = readSignupPending(req, res);
+    if (!pending) return res.status(401).json({ error: "Your verified signup expired. Please request a new code." });
+    res.json({ phone: pending.phone, language: pending.language || null });
+  });
+  authRouter.post("/signup/language", (req, res) => {
+    const pending = readSignupPending(req, res);
+    if (!pending) return res.status(401).json({ error: "Your verified signup expired. Please request a new code." });
+    const language = String(req.body.language || "");
+    if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
+    const token = jwt.sign({ phone: pending.phone, language }, secret, {
+      expiresIn: "15m",
+      issuer: "kisaan-vaani-signup"
+    });
+    res.cookie("kv_signup_pending", token, signupCookieOptions);
+    res.json({ language });
+  });
+  authRouter.post("/signup/complete", authLimiter, (req, res) => {
+    const pending = readSignupPending(req, res);
+    if (!pending) return res.status(401).json({ error: "Your verified signup expired. Please request a new code." });
     const name = String(req.body.name || "").trim();
     const farmName = String(req.body.farmName || "").trim();
-    const phone = normalizePhone(req.body.phone);
-    const email = String(req.body.email || "").trim().toLowerCase();
-    const password = String(req.body.password || "");
     const location = String(req.body.location || "").trim();
-    const language = String(req.body.language || "en");
-    if (name.length < 2 || name.length > 80) return res.status(400).json({ error: "Enter a name between 2 and 80 characters." });
-    if (farmName.length < 2 || farmName.length > 120) return res.status(400).json({ error: "Enter a farm or factory name between 2 and 120 characters." });
-    if (!/^\+?\d{8,15}$/.test(phone)) return res.status(400).json({ error: "Enter a valid phone number." });
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
-    if (password.length < 8 || password.length > 128) return res.status(400).json({ error: "Password must be 8–128 characters." });
-    if (location.length < 2 || location.length > 120) return res.status(400).json({ error: "Enter a village, town, or district." });
-    if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
-    if (db.prepare("SELECT id FROM users WHERE phone = ?").get(phone)) return res.status(409).json({ error: "An account with this phone number already exists." });
-    if (email && db.prepare("SELECT id FROM users WHERE email = ?").get(email)) return res.status(409).json({ error: "An account with this email already exists." });
-
-    const passwordHash = bcrypt.hashSync(password, 12);
-    const result = db.prepare("INSERT INTO users (name, farm_name, phone, email, password_hash, location, language) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(name, farmName, phone, email || null, passwordHash, location, language);
-    const user = db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(result.lastInsertRowid);
-    issueSession(res, user);
-    res.status(201).json({ user: publicUser(user) });
+    const farmPhoto = String(req.body.farmPhoto || "assets/wheat-field.jpg");
+    const language = String(pending.language || "");
+    const latitude = req.body.latitude === null || req.body.latitude === undefined ? null : Number(req.body.latitude);
+    const longitude = req.body.longitude === null || req.body.longitude === undefined ? null : Number(req.body.longitude);
+    const crops = req.body.crops === undefined ? [] : req.body.crops;
+    if (name.length < 2 || name.length > 80) return res.status(400).json({ error: "Enter your name." });
+    if (farmName.length < 2 || farmName.length > 120) return res.status(400).json({ error: "Enter your farm name." });
+    if (location.length < 2 || location.length > 120) return res.status(400).json({ error: "Set your farm location." });
+    if (!FARM_PHOTO_PATHS.has(farmPhoto)) return res.status(400).json({ error: "Choose a farm photo from the available options." });
+    if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose your language before continuing." });
+    if ((latitude === null) !== (longitude === null) ||
+        (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) ||
+        (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180))) {
+      return res.status(400).json({ error: "Choose a valid farm location." });
+    }
+    if (!Array.isArray(crops) || crops.length > 20 ||
+        crops.some(crop => typeof crop !== "string" || crop.trim().length < 2 || crop.trim().length > 80)) {
+      return res.status(400).json({ error: "Choose valid crops or continue without crops." });
+    }
+    try {
+      if (findUserByPhone(db, pending.phone)) return res.status(409).json({ error: "This phone number already has an account. Sign in with an OTP instead." });
+      const createAccount = db.transaction(() => {
+        const result = db.prepare(`
+          INSERT INTO users (name, farm_name, phone, location, language, farm_photo, latitude, longitude)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(name, farmName, pending.phone, location, language, farmPhoto, latitude, longitude);
+        const userId = result.lastInsertRowid;
+        const insertCrop = db.prepare(`
+          INSERT INTO crops (user_id, name, location, growth_stage)
+          VALUES (?, ?, ?, 'Seedling')
+        `);
+        [...new Set(crops.map(crop => crop.trim()))].forEach(crop => insertCrop.run(userId, crop, location));
+        return db.prepare(`
+          SELECT id, name, farm_name, phone, location, language, farm_photo, latitude, longitude
+          FROM users WHERE id = ?
+        `).get(userId);
+      });
+      const user = createAccount();
+      issueSession(res, user);
+      res.clearCookie("kv_signup_pending", { ...signupCookieOptions, maxAge: undefined });
+      res.status(201).json({ user: publicUser(user) });
+    } catch (error) {
+      if (error.code === "SQLITE_CONSTRAINT_UNIQUE") return res.status(409).json({ error: "This phone number already has an account. Sign in with an OTP instead." });
+      throw error;
+    }
   });
-  authRouter.post("/login", authLimiter, (req, res) => {
-    const identifier = String(req.body.identifier || req.body.phone || "").trim();
-    const isEmail = identifier.includes("@");
-    const login = isEmail ? identifier.toLowerCase() : normalizePhone(identifier);
-    const password = String(req.body.password || "");
-    const user = db.prepare(`SELECT * FROM users WHERE ${isEmail ? "email" : "phone"} = ?`).get(login);
-    if (!user || !bcrypt.compareSync(password, user.password_hash)) return res.status(401).json({ error: "Phone/email or password is incorrect." });
-    issueSession(res, user);
-    res.json({ user: publicUser(user) });
+  authRouter.post("/signup/cancel", (req, res) => {
+    res.clearCookie("kv_signup_pending", { ...signupCookieOptions, maxAge: undefined });
+    res.status(204).end();
   });
   authRouter.post("/logout", (req, res) => {
-    const user = readSessionUser(req, res);
-    if (user) db.prepare("UPDATE users SET language = 'en' WHERE id = ?").run(user.id);
     res.clearCookie("kv_session", { ...authCookieOptions, maxAge: undefined });
+    res.clearCookie("kv_signup_pending", { ...signupCookieOptions, maxAge: undefined });
     res.status(204).end();
   });
   authRouter.get("/me", (req, res) => {
@@ -680,15 +710,6 @@ function createApp(options = {}) {
     const user = readSessionUser(req, res);
     if (!user) return res.redirect(`/?bazaarReturnTo=${encodeURIComponent(returnTo)}`);
     return sendBazaarHandoff(res, returnTo, user);
-  });
-  authRouter.post("/bazaar/login", authLimiter, (req, res) => {
-    const identifier = String(req.body.identifier || req.body.phone || "").trim();
-    const isEmail = identifier.includes("@");
-    const login = isEmail ? identifier.toLowerCase() : normalizePhone(identifier);
-    const password = String(req.body.password || "");
-    const user = db.prepare(`SELECT * FROM users WHERE ${isEmail ? "email" : "phone"} = ?`).get(login);
-    if (!user || !bcrypt.compareSync(password, user.password_hash)) return res.status(401).json({ error: "Phone/email or password is incorrect." });
-    res.json({ user: publicUser(user), accessToken: issueBazaarAccessToken(user) });
   });
   authRouter.post("/bazaar/exchange", authLimiter, (req, res) => {
     const handoff = String(req.body.token || "");
@@ -709,7 +730,7 @@ function createApp(options = {}) {
         `).get(payload.nonce, payload.sub, now);
         if (!record) return null;
         db.prepare("DELETE FROM bazaar_handoffs WHERE nonce = ?").run(payload.nonce);
-        return db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?")
+        return db.prepare("SELECT id, name, farm_name, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?")
           .get(record.user_id);
       });
       const user = consumeHandoff();
@@ -730,7 +751,7 @@ function createApp(options = {}) {
     const language = String(req.body.language || user.language);
     if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
     db.prepare("UPDATE users SET language = ? WHERE id = ?").run(language, user.id);
-    const updated = db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(user.id);
+    const updated = db.prepare("SELECT id, name, farm_name, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?").get(user.id);
     res.json({ user: publicUser(updated) });
   });
   app.use("/api/auth", authRouter);
@@ -740,24 +761,34 @@ function createApp(options = {}) {
     const language = String(req.body.language || "");
     if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
     db.prepare("UPDATE users SET language = ? WHERE id = ?").run(language, req.user.id);
-    const user = db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(req.user.id);
+    const user = db.prepare("SELECT id, name, farm_name, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?").get(req.user.id);
     res.json({ user: publicUser(user) });
   });
   app.patch("/api/profile", authenticate, (req, res) => {
     const name = String(req.body.name || "").trim();
     const farmName = String(req.body.farmName ?? req.user.farm_name ?? "").trim();
     const location = String(req.body.location || "").trim();
+    const farmPhoto = req.body.farmPhoto === undefined
+      ? req.user.farm_photo
+      : req.body.farmPhoto === null ? null : String(req.body.farmPhoto);
     const language = String(req.body.language || req.user.language);
-    const email = String(req.body.email ?? req.user.email ?? "").trim().toLowerCase();
+    const latitude = req.body.latitude === undefined ? req.user.latitude : req.body.latitude === null ? null : Number(req.body.latitude);
+    const longitude = req.body.longitude === undefined ? req.user.longitude : req.body.longitude === null ? null : Number(req.body.longitude);
     if (name.length < 2 || name.length > 80) return res.status(400).json({ error: "Enter a name between 2 and 80 characters." });
     if (farmName.length < 2 || farmName.length > 120) return res.status(400).json({ error: "Enter a farm or factory name between 2 and 120 characters." });
     if (location.length < 2 || location.length > 120) return res.status(400).json({ error: "Enter a village, town, or district." });
+    if (farmPhoto !== null && farmPhoto !== undefined && !FARM_PHOTO_PATHS.has(farmPhoto)) {
+      return res.status(400).json({ error: "Choose a farm photo from the available options." });
+    }
     if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
-    const duplicateEmail = email && db.prepare("SELECT id FROM users WHERE email = ? AND id != ?").get(email, req.user.id);
-    if (duplicateEmail) return res.status(409).json({ error: "This email is already linked to another account." });
-    db.prepare("UPDATE users SET name = ?, farm_name = ?, location = ?, language = ?, email = ? WHERE id = ?").run(name, farmName, location, language, email || null, req.user.id);
-    res.json({ user: publicUser(db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(req.user.id)) });
+    if ((latitude === null) !== (longitude === null) ||
+        (latitude !== null && (!Number.isFinite(Number(latitude)) || Number(latitude) < -90 || Number(latitude) > 90)) ||
+        (longitude !== null && (!Number.isFinite(Number(longitude)) || Number(longitude) < -180 || Number(longitude) > 180))) {
+      return res.status(400).json({ error: "Choose a valid farm location." });
+    }
+    db.prepare("UPDATE users SET name = ?, farm_name = ?, location = ?, language = ?, farm_photo = ?, latitude = ?, longitude = ? WHERE id = ?")
+      .run(name, farmName, location, language, farmPhoto, latitude, longitude, req.user.id);
+    res.json({ user: publicUser(db.prepare("SELECT id, name, farm_name, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?").get(req.user.id)) });
   });
 
   app.get("/api/crops", authenticate, (req, res) => {

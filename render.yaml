@@ -20,3 +20,11 @@ services:
         generateValue: true
       - key: BAZAAR_ORIGIN
         value: https://kisaan-bazaar-raghavpokar07.vercel.app
+      - key: MSG91_AUTH_KEY
+        sync: false
+      - key: MSG91_TEMPLATE_ID
+        sync: false
+      - key: MSG91_OTP_LENGTH
+        value: "6"
+      - key: MSG91_OTP_EXPIRY_MINUTES
+        value: "5"

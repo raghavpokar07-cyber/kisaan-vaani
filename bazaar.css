@@ -107,13 +107,6 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 18px
 .auth-kicker { display: block; margin-bottom: 8px; color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: 1px; }
 .bazaar-modal h2 { margin: 0; color: var(--ink); font-size: 25px; letter-spacing: -.7px; }
 .bazaar-modal p { margin: 8px 0 20px; color: var(--muted); font-size: 14px; line-height: 1.5; }
-.bazaar-auth-form { display: grid; gap: 8px; }
-.bazaar-auth-form label { margin-top: 5px; color: var(--ink); font-size: 13px; font-weight: 800; }
-.bazaar-auth-form input { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; outline: 0; color: var(--ink); }
-.bazaar-auth-form input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(22,136,61,.11); }
-.bazaar-auth-form .primary-button { width: 100%; margin-top: 9px; }
-.auth-divider { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin: 22px 0 14px; color: var(--muted); font-size: 12px; }
-.auth-divider::before, .auth-divider::after { height: 1px; background: var(--line); content: ""; }
 .vaani-connect-row { display: flex; align-items: stretch; gap: 10px; }
 .vaani-connect-inline { flex: 1; min-width: 0; margin: 0; padding: 8px 11px 8px 7px; border-radius: 13px; box-shadow: none; }
 .vaani-connect-inline .vaani-leaf { width: 34px; height: 28px; border-width: 2px; }

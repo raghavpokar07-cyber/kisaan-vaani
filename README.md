@@ -19,11 +19,11 @@ The Vaani repository's `render.yaml` provisions a Node web service and a 1 GB pe
 
 The Bazaar repository has its own Render static-site blueprint. It reads public listings and their photos from the Vaani API, while farmers continue to sign in and manage listings in Vaani. Keep the Bazaar service name and the `BAZAAR_ORIGIN` value in the Vaani blueprint aligned if either Render URL changes.
 
-OpenAI and Google OAuth credentials are optional and must be added as Render environment secrets, not committed to either repository. To enable Google sign-in, set its callback to `https://<Vaani-service>.onrender.com/api/auth/google/callback` and add that exact URL in Google Cloud Console.
+MSG91 credentials are required for phone verification in production. Add `MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID` to the local `.env` and Render environment; never commit them. Configure an approved MSG91 OTP template with the OTP variable expected by that template. `MSG91_OTP_LENGTH` and `MSG91_OTP_EXPIRY_MINUTES` are optional and default to 6 digits and 5 minutes.
 
-When both apps are served by Vaani locally, they use the same Express API, SQLite database, and sign-in cookie. The separately hosted Bazaar site reads public listings from that API; farmers sign in to Vaani to manage their profiles and listings. Farmers can use their phone number or linked email to sign in; adding an email address is optional during account creation. Registration asks for the farmer's personal name and a farm/factory display name; personal names stay on the private account while buyers see the farm/factory name.
+Farmers sign in and create accounts with phone OTP. New accounts select a language after phone verification, then add a name, farm name, a bundled farm photo, location, and optional crops. The farm-photo gallery and crop choices use local image assets; the selected photo path is stored on the farmer account. Location coordinates are only saved when the farmer explicitly grants browser location permission. Existing accounts keep their phone numbers, profile data, crops, tasks, and listings during the database migration; obsolete email and password-hash columns are removed. A farmer's selected language is stored on the account and restored after logout and the next OTP sign-in.
 
-The language menu includes Japanese, Malayalam, Rajasthani, Bihari, Haryanvi, German, French, Spanish, Simplified Chinese, Korean, British English, Brazilian Portuguese, Nepali, Chhattisgarhi, Kannada, Malay (Malaysia), Afrikaans, Assamese, Bengali, Bodo, Dogri, Kashmiri, Konkani, Maithili, Manipuri (Meitei), Odia, Sanskrit, Santali, Sindhi, and Urdu alongside the existing languages. Assistant prompts, spoken greetings, and TTS use the selected language. Voice input uses speech auto-detection for languages without a supported transcription code. UI labels without a reviewed translation fall back to English.
+The language selector retains all currently supported languages. The interface's existing reviewed translations cover English, Gujarati, Hindi, Marathi, Punjabi, Tamil, and Telugu; remaining interface labels still fall back to English. Assistant prompts, spoken greetings, and TTS use the selected language. Voice input uses speech auto-detection for languages without a supported transcription code.
 
 ## Optional services
 
@@ -31,24 +31,27 @@ The language menu includes Japanese, Malayalam, Rajasthani, Bihari, Haryanvi, Ge
 - Agricultural answers and personalized spoken greetings use OpenAI when `OPENAI_API_KEY` is set and the account has API quota. Automatic welcomes and spoken assistant replies use the selected language with the same OpenAI TTS Nova voice. If the provider or selected device voice is unavailable, the app tries a compatible or default device voice and warns that pronunciation may differ. Restore OpenAI API quota for the hosted Nova voice. Voice questions submit automatically; answers appear in text and speech, with a Stop speaking control.
 - Crop tasks start only after a farmer registers crops. A server-side daily planner creates up to three stage-linked observation tasks, and the daily briefing can choose among those safe task types using the saved stage and recent completed-task history. Farmers can update a crop's stage from its crop card; pending crop tasks are adjusted to the confirmed stage. The model is instructed not to advance crop stages or infer harvest from planting dates; if OpenAI is unavailable, the local stage-based plan remains available. Completed work is stored; deleting a task does not recreate it that day. Daily task creation itself uses no external API, while the AI briefing/task selection uses the billed chat API when the dashboard requests it.
 - Web push reminders require VAPID public and private keys in `.env`. Without them, the app does not request push permission or register a service worker; in-app reminders still work while the farmer app is open.
-- Google OAuth is implemented but remains disabled until `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` are configured. In Google Cloud Console, create a Web application OAuth client and add `http://localhost:3000/api/auth/google/callback` as an authorized redirect URI. New Google accounts must provide a farm/factory display name, phone number, and village before account creation.
-
-Do not paste OAuth client secrets into chat or frontend code; configure them only in the local `.env` file.
+- Phone OTP requests are rate limited by phone number and IP. Verification challenges expire, allow a limited number of attempts, and can be used only once. The MSG91 template and credentials must be configured before production signup is available.
 
 ## API costs and scaling
 
 - OpenAI chat, text-to-speech, and transcription are usage-billed and subject to account quotas and model rate limits; none is unlimited. This app can call chat for daily briefings/task selection and spoken questions, speech for hosted audio replies, and transcription when browser recognition needs its server fallback. The scheduled checklist does not call OpenAI in the background. Check the current [OpenAI API pricing](https://developers.openai.com/api/docs/pricing) before launch. The configured `gpt-4o-mini-tts` model is scheduled for shutdown on January 6, 2027; see the [TTS migration notice](https://developers.openai.com/api/docs/guides/text-to-speech).
 - Open-Meteo's free endpoint is for non-commercial use and is limited to 10,000 requests per day, with no uptime guarantee. A commercial marketplace needs an appropriate paid plan and attribution; see [Open-Meteo pricing and terms](https://open-meteo.com/en/pricing). Weather responses are not currently cached.
-- Google OAuth has no per-login API charge in this app, but Google policies, consent-screen requirements, and project quotas still apply; see [Google OAuth policies](https://developers.google.com/identity/protocols/oauth2/policies).
+- MSG91 SMS is subject to your provider plan, template approval, and regional delivery rules; verify current charges and policy requirements in your MSG91 account.
 - Device speech synthesis has no direct API charge to this app, but depends on installed device voices and browser support. Browser speech recognition availability and limits are controlled by the browser.
 - Authenticated assistant endpoints are limited to 60 combined requests per farmer per 15 minutes to protect provider quota. SQLite data, uploaded photos, and the in-memory rate limiter currently assume a single server instance; high-availability multi-instance deployment needs managed database/object storage and a shared rate-limit store.
 
-### Google OAuth setup
-
-1. In Google Cloud Console, create a project and configure the OAuth consent screen.
-2. Create an OAuth client ID for a **Web application**.
-3. Add `http://localhost:3000/api/auth/google/callback` as an authorized redirect URI. For deployment, use the app's HTTPS callback URL instead.
-4. Put the client ID, client secret, and matching redirect URI in the three `GOOGLE_*` entries in `.env`.
-5. Restart the server. The Google button becomes available when the server confirms the configuration.
-
 User records, crops, tasks, produce listings, and uploaded listing photos are stored locally under `data/`.
+
+### Crop photo credits
+
+The bundled crop-selection photos are CC0 1.0 public-domain images indexed by [Openverse](https://openverse.org/):
+
+- `rice-field.jpg` — “Rice Fields” by [romainguy](https://www.flickr.com/photos/24046097@N00/289882539)
+- `wheat-field.jpg` — “Wheat fields. New Zealand.” by [Bernard Spragg](https://www.flickr.com/photos/88123769@N02/24607172362)
+- `cotton-field.jpg` — “Irrigation in Cotton Field” by [Alabama Extension](https://www.flickr.com/photos/184594136@N08/52304114461)
+- `maize-field.jpg` — “Maize in soybean field, Monroe Township cropped” by [Nyttend](https://commons.wikimedia.org/w/index.php?curid=121353925)
+- `vegetables.jpg` — “Mature Tomato Plants and Young Cucumber Plants in Dutch Buckets” by [Alabama Extension](https://www.flickr.com/photos/184594136@N08/51859296315)
+- `groundnut-field.jpg` — “Peanut Plants” by [Alabama Extension](https://www.flickr.com/photos/184594136@N08/52303500397)
+
+Each image is marked with the [CC0 1.0 license](https://creativecommons.org/publicdomain/zero/1.0/).
