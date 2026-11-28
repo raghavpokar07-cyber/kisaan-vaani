@@ -688,7 +688,6 @@ function createApp(options = {}) {
     const password = String(req.body.password || "");
     const user = db.prepare(`SELECT * FROM users WHERE ${isEmail ? "email" : "phone"} = ?`).get(login);
     if (!user || !bcrypt.compareSync(password, user.password_hash)) return res.status(401).json({ error: "Phone/email or password is incorrect." });
-    issueSession(res, user);
     res.json({ user: publicUser(user), accessToken: issueBazaarAccessToken(user) });
   });
   authRouter.post("/bazaar/exchange", authLimiter, (req, res) => {

@@ -350,6 +350,42 @@ test("links a signed-in Kisaan Vaani account to Kisaan Bazaar with a short-lived
   assert.equal(rejectedReturn.status, 400);
 });
 
+test("keeps separate Bazaar account tokens and Bazaar login separate from Vaani sessions", async () => {
+  const secondRegister = await request("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({
+      name: "Second Farmer",
+      farmName: "Second Farms",
+      phone: "+919876543299",
+      email: "second-farmer@example.test",
+      password: "second-pass-2026",
+      location: "Ahmedabad",
+      language: "gu"
+    })
+  });
+  assert.equal(secondRegister.status, 201);
+
+  const secondLogin = await fetch(`${baseUrl}/api/auth/bazaar/login`, {
+    method: "POST",
+    headers: { origin: bazaarOrigin, "content-type": "application/json" },
+    body: JSON.stringify({ identifier: "second-farmer@example.test", password: "second-pass-2026" })
+  });
+  assert.equal(secondLogin.status, 200);
+  assert.doesNotMatch(secondLogin.headers.get("set-cookie") || "", /kv_session=/);
+  const second = await secondLogin.json();
+
+  const secondProfile = await fetch(`${baseUrl}/api/auth/bazaar/me`, {
+    headers: { origin: bazaarOrigin, authorization: `Bearer ${second.accessToken}` }
+  });
+  assert.equal(secondProfile.status, 200);
+  assert.equal((await secondProfile.json()).user.email, "second-farmer@example.test");
+
+  const firstProfile = await fetch(`${baseUrl}/api/auth/bazaar/me`, {
+    headers: { origin: bazaarOrigin, authorization: `Bearer ${second.accessToken}mismatch` }
+  });
+  assert.equal(firstProfile.status, 401);
+});
+
 test("rejects duplicate phone numbers and invalid task input", async () => {
   const duplicate = await request("/api/auth/register", {
     method: "POST",
