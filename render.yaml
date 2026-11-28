@@ -20,11 +20,15 @@ services:
         generateValue: true
       - key: BAZAAR_ORIGIN
         value: https://kisaan-bazaar-raghavpokar07.vercel.app
-      - key: MSG91_AUTH_KEY
+      - key: TWILIO_ACCOUNT_SID
         sync: false
-      - key: MSG91_TEMPLATE_ID
+      - key: TWILIO_AUTH_TOKEN
         sync: false
-      - key: MSG91_OTP_LENGTH
+      - key: TWILIO_FROM_NUMBER
+        sync: false
+      - key: TWILIO_MESSAGING_SERVICE_SID
+        sync: false
+      - key: OTP_LENGTH
         value: "6"
-      - key: MSG91_OTP_EXPIRY_MINUTES
+      - key: OTP_EXPIRY_MINUTES
         value: "5"

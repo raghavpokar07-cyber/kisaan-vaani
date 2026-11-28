@@ -87,6 +87,7 @@ function initializeDatabase(db) {
       id TEXT PRIMARY KEY,
       phone TEXT NOT NULL,
       audience TEXT NOT NULL CHECK (audience IN ('vaani', 'bazaar')),
+      otp_hash TEXT,
       expires_at TEXT NOT NULL,
       verified_at TEXT,
       attempts INTEGER NOT NULL DEFAULT 0,
@@ -99,6 +100,7 @@ function initializeDatabase(db) {
     CREATE INDEX IF NOT EXISTS idx_listings_location_status ON produce_listings(location, status);
   `);
   const taskColumns = new Set(db.pragma("table_info(tasks)").map(column => column.name));
+  const otpChallengeColumns = new Set(db.pragma("table_info(phone_otp_challenges)").map(column => column.name));
   let userColumns = new Set(db.pragma("table_info(users)").map(column => column.name));
   const listingColumns = new Set(db.pragma("table_info(produce_listings)").map(column => column.name));
   if (userColumns.has("email") || userColumns.has("password_hash")) {
@@ -143,6 +145,7 @@ function initializeDatabase(db) {
   if (!listingColumns.has("factory_name")) db.exec("ALTER TABLE produce_listings ADD COLUMN factory_name TEXT NOT NULL DEFAULT ''");
   if (!listingColumns.has("latitude")) db.exec("ALTER TABLE produce_listings ADD COLUMN latitude REAL");
   if (!listingColumns.has("longitude")) db.exec("ALTER TABLE produce_listings ADD COLUMN longitude REAL");
+  if (!otpChallengeColumns.has("otp_hash")) db.exec("ALTER TABLE phone_otp_challenges ADD COLUMN otp_hash TEXT");
   if (!listingColumns.has("total_quantity_kg")) {
     db.exec("ALTER TABLE produce_listings ADD COLUMN total_quantity_kg REAL NOT NULL DEFAULT 0 CHECK (total_quantity_kg >= 0)");
   }

@@ -88,3 +88,30 @@ test("migrates legacy email/password users to phone auth without losing farm dat
     db.close();
   }
 });
+
+test("adds OTP hash storage to an existing phone challenge table", () => {
+  const db = new Database(":memory:");
+  try {
+    db.exec(`
+      CREATE TABLE phone_otp_challenges (
+        id TEXT PRIMARY KEY,
+        phone TEXT NOT NULL,
+        audience TEXT NOT NULL CHECK (audience IN ('vaani', 'bazaar')),
+        expires_at TEXT NOT NULL,
+        verified_at TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO phone_otp_challenges (id, phone, audience, expires_at)
+      VALUES ('old-challenge', '+919876543210', 'vaani', '2026-01-01T00:00:00.000Z');
+    `);
+
+    initializeDatabase(db);
+
+    const columns = db.pragma("table_info(phone_otp_challenges)").map(column => column.name);
+    assert.ok(columns.includes("otp_hash"));
+    assert.equal(db.prepare("SELECT otp_hash FROM phone_otp_challenges WHERE id = 'old-challenge'").get().otp_hash, null);
+  } finally {
+    db.close();
+  }
+});

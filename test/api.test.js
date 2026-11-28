@@ -5,13 +5,16 @@ const { createApp } = require("../server");
 
 const db = new Database(":memory:");
 const bazaarOrigin = "https://kisaan-bazaar.onrender.com";
-const otpProvider = {
-  send: async () => {},
-  verify: async (phone, otp) => {
-    if (otp !== "123456") throw Object.assign(new Error("Invalid test OTP."), { status: 401 });
-  }
-};
-const app = createApp({ db, jwtSecret: "test-secret-with-sufficient-length", bazaarOrigin, otpProvider, otpSendLimit: 50 });
+const sentOtps = new Map();
+const otpProvider = { send: async (phone, otp) => sentOtps.set(phone, otp) };
+const app = createApp({
+  db,
+  jwtSecret: "test-secret-with-sufficient-length",
+  bazaarOrigin,
+  otpProvider,
+  otpGenerator: () => "123456",
+  otpSendLimit: 50
+});
 let server;
 let baseUrl;
 let cookie = "";
@@ -88,6 +91,30 @@ async function loginFarmer(phone) {
   cookie = cookieValue(login, "kv_session");
   return result.user;
 }
+
+test("generates OTPs locally and stores only a keyed hash", async () => {
+  const phone = "+919876543211";
+  const sent = await request("/api/auth/otp/send", { method: "POST", body: JSON.stringify({ phone }) });
+  assert.equal(sent.status, 202);
+  const { challengeId } = await sent.json();
+  assert.equal(sentOtps.get(phone), "123456");
+
+  const challenge = db.prepare("SELECT otp_hash FROM phone_otp_challenges WHERE id = ?").get(challengeId);
+  assert.match(challenge.otp_hash, /^[\da-f]{64}$/);
+  assert.notEqual(challenge.otp_hash, sentOtps.get(phone));
+
+  const invalid = await request("/api/auth/otp/verify", {
+    method: "POST",
+    body: JSON.stringify({ phone, otp: "000000", challengeId })
+  });
+  assert.equal(invalid.status, 401);
+
+  const valid = await request("/api/auth/otp/verify", {
+    method: "POST",
+    body: JSON.stringify({ phone, otp: sentOtps.get(phone), challengeId })
+  });
+  assert.equal(valid.status, 200);
+});
 
 test("requires authentication for a farmer's private crops", async () => {
   const response = await request("/api/crops");

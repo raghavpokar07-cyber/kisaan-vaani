@@ -11,7 +11,7 @@ const jwt = require("jsonwebtoken");
 const multer = require("multer");
 const webpush = require("web-push");
 const { openDatabase, initializeDatabase } = require("./db");
-const { sendMsg91Otp, verifyMsg91Otp } = require("./msg91");
+const { sendTwilioOtp } = require("./twilio");
 
 const ROOT = __dirname;
 const UPLOAD_DIR = path.join(ROOT, "data", "uploads");
@@ -348,7 +348,9 @@ function createApp(options = {}) {
   }
 
   const secret = options.jwtSecret || process.env.JWT_SECRET || "local-development-secret-change-before-deploy";
-  const otpProvider = options.otpProvider || { send: sendMsg91Otp, verify: verifyMsg91Otp };
+  const otpSender = options.otpSender || options.otpProvider?.send || sendTwilioOtp;
+  const otpLength = Math.max(4, Math.min(8, Number(process.env.OTP_LENGTH) || 6));
+  const otpGenerator = options.otpGenerator || (() => crypto.randomInt(0, 10 ** otpLength).toString().padStart(otpLength, "0"));
   if (process.env.NODE_ENV === "production" && secret === "local-development-secret-change-before-deploy") {
     throw new Error("JWT_SECRET must be set in production.");
   }
@@ -567,15 +569,18 @@ function createApp(options = {}) {
     `).get(...variants, cutoff).count;
     if (sentRecently >= 3) return res.status(429).json({ error: "Too many OTP requests for this number. Try again later." });
     try {
-      await otpProvider.send(phone);
       const challengeId = crypto.randomUUID();
-      const expiryMinutes = Math.max(1, Math.min(10, Number(process.env.MSG91_OTP_EXPIRY_MINUTES) || 5));
+      const otp = String(otpGenerator());
+      if (!new RegExp(`^\\d{${otpLength}}$`).test(otp)) throw new Error("OTP generator returned an invalid code.");
+      const expiryMinutes = Math.max(1, Math.min(10, Number(process.env.OTP_EXPIRY_MINUTES) || 5));
+      await otpSender(phone, otp);
       const expiresAt = new Date(now.getTime() + expiryMinutes * 60 * 1000).toISOString();
+      const otpHash = crypto.createHmac("sha256", secret).update(`${challengeId}:${otp}`).digest("hex");
       const transaction = db.transaction(() => {
         db.prepare("DELETE FROM phone_otp_challenges WHERE expires_at <= ? OR created_at < ?").run(now.toISOString(), cutoff);
         db.prepare("DELETE FROM phone_otp_challenges WHERE phone = ? AND verified_at IS NULL").run(phone);
-        db.prepare("INSERT INTO phone_otp_challenges (id, phone, audience, expires_at, created_at) VALUES (?, ?, 'vaani', ?, ?)")
-          .run(challengeId, phone, expiresAt, now.toISOString());
+        db.prepare("INSERT INTO phone_otp_challenges (id, phone, audience, otp_hash, expires_at, created_at) VALUES (?, ?, 'vaani', ?, ?, ?)")
+          .run(challengeId, phone, otpHash, expiresAt, now.toISOString());
       });
       transaction();
       res.status(202).json({ challengeId, expiresInSeconds: expiryMinutes * 60 });
@@ -592,7 +597,7 @@ function createApp(options = {}) {
     }
     const now = new Date().toISOString();
     const challenge = db.prepare(`
-      SELECT id, attempts FROM phone_otp_challenges
+      SELECT id, otp_hash, attempts FROM phone_otp_challenges
       WHERE id = ? AND phone = ? AND audience = 'vaani' AND verified_at IS NULL AND expires_at > ?
     `).get(challengeId, phone, now);
     if (!challenge) return res.status(401).json({ error: "This verification code expired. Request a new one." });
@@ -602,7 +607,11 @@ function createApp(options = {}) {
     `).run(challengeId, now);
     if (!attempt.changes) return res.status(429).json({ error: "Too many verification attempts. Request a new code." });
     try {
-      await otpProvider.verify(phone, otp);
+      const expectedHash = crypto.createHmac("sha256", secret).update(`${challengeId}:${otp}`).digest();
+      const actualHash = Buffer.from(challenge.otp_hash || "", "hex");
+      if (actualHash.length !== expectedHash.length || !crypto.timingSafeEqual(actualHash, expectedHash)) {
+        return res.status(401).json({ error: "The verification code is incorrect or expired." });
+      }
       const verified = db.prepare(`
         UPDATE phone_otp_challenges SET verified_at = ?
         WHERE id = ? AND phone = ? AND verified_at IS NULL AND expires_at > ?
