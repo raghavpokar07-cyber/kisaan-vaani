@@ -1470,12 +1470,7 @@ function renderOnboarding() {
         <button class="primary-button auth-submit auth-field-wide" type="submit">${escapeHtml(emailAuthText("continue"))}</button>
       </form>`;
   } else {
-    stepContent = `<div class="auth-heading"><span class="auth-step-label">${escapeHtml(stepLabel)} · 2/${steps.length}</span><h1>${escapeHtml(authText("crops"))}</h1><p>${escapeHtml(emailAuthText("cropsHelp"))}</p></div>
-      <form id="onboarding-crops-form" class="auth-form signup-auth-form">
-        <fieldset class="signup-photo-fieldset auth-field-wide"><legend>${authText("farmPhoto")}</legend><p>${escapeHtml(emailAuthText("farmPhotoHelp"))}</p><div class="signup-photo-options">${signupCropPhotoOptions.map(([crop, photo]) => {
-          const label = window.marketLocalization.localizeProduceName(crop, state.language);
-          return `<label class="signup-photo-option"><input type="radio" name="farmPhoto" value="${photo}" aria-label="${escapeHtml(label)}" ${onboarding.farmPhoto === photo ? "checked" : ""}><img src="${photo}" alt="" loading="lazy"><span>${escapeHtml(label)}</span></label>`;
-        }).join("")}</div></fieldset>
+    stepContent = `<form id="onboarding-crops-form" class="auth-form signup-auth-form">
         <fieldset class="signup-photo-fieldset auth-field-wide"><legend>${authText("crops")}</legend><p>${escapeHtml(emailAuthText("cropsHelp"))}</p><div class="signup-crop-options">${signupCropPhotoOptions.map(([crop, photo]) => `<label class="signup-crop-option"><input type="checkbox" name="crops" value="${escapeHtml(crop)}" ${onboarding.crops.includes(crop) ? "checked" : ""}><img src="${photo}" alt="" loading="lazy"><span>${escapeHtml(window.marketLocalization.localizeProduceName(crop, state.language))}</span></label>`).join("")}</div></fieldset>
         <button class="primary-button auth-submit auth-field-wide" type="submit">${escapeHtml(emailAuthText("finish"))}</button>
       </form>`;
