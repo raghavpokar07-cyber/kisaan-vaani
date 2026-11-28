@@ -309,6 +309,13 @@ test("links a signed-in Kisaan Vaani account to Kisaan Bazaar with a short-lived
   assert.equal(linked.user.email, "farmer@example.test");
   assert.ok(linked.accessToken);
 
+  const reused = await fetch(`${baseUrl}/api/auth/bazaar/exchange`, {
+    method: "POST",
+    headers: { origin: bazaarOrigin, "content-type": "application/json" },
+    body: JSON.stringify({ token: handoff })
+  });
+  assert.equal(reused.status, 401);
+
   const profile = await fetch(`${baseUrl}/api/auth/bazaar/me`, {
     headers: { origin: bazaarOrigin, authorization: `Bearer ${linked.accessToken}` }
   });

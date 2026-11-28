@@ -447,7 +447,7 @@ function createApp(options = {}) {
 
   function issueBazaarAccessToken(user) {
     return jwt.sign({ sub: user.id }, secret, {
-      expiresIn: "1d",
+      expiresIn: "30m",
       issuer: "kisaan-vaani-bazaar",
       audience: "kisaan-bazaar"
     });
@@ -486,7 +486,13 @@ function createApp(options = {}) {
   }
 
   function sendBazaarHandoff(res, returnTo, user) {
-    const handoff = jwt.sign({ sub: user.id }, secret, {
+    const nonce = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    db.prepare(`
+      INSERT INTO bazaar_handoffs (nonce, user_id, expires_at)
+      VALUES (?, ?, ?)
+    `).run(nonce, user.id, expiresAt);
+    const handoff = jwt.sign({ sub: user.id, nonce }, secret, {
       expiresIn: "5m",
       issuer: "kisaan-vaani-bazaar-handoff",
       audience: "kisaan-bazaar"
@@ -692,7 +698,22 @@ function createApp(options = {}) {
         issuer: "kisaan-vaani-bazaar-handoff",
         audience: "kisaan-bazaar"
       });
-      const user = db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?").get(payload.sub);
+      if (!payload.nonce || typeof payload.nonce !== "string") {
+        return res.status(401).json({ error: "This Kisaan Vaani connection request is invalid." });
+      }
+      const now = new Date().toISOString();
+      const consumeHandoff = db.transaction(() => {
+        db.prepare("DELETE FROM bazaar_handoffs WHERE expires_at <= ? OR consumed_at IS NOT NULL").run(now);
+        const record = db.prepare(`
+          SELECT user_id FROM bazaar_handoffs
+          WHERE nonce = ? AND user_id = ? AND expires_at > ? AND consumed_at IS NULL
+        `).get(payload.nonce, payload.sub, now);
+        if (!record) return null;
+        db.prepare("DELETE FROM bazaar_handoffs WHERE nonce = ?").run(payload.nonce);
+        return db.prepare("SELECT id, name, farm_name, phone, email, location, language FROM users WHERE id = ?")
+          .get(record.user_id);
+      });
+      const user = consumeHandoff();
       if (!user) return res.status(401).json({ error: "Your Kisaan Vaani session has expired. Sign in again." });
       return res.json({ user: publicUser(user), accessToken: issueBazaarAccessToken(user) });
     } catch {
