@@ -11,6 +11,8 @@ const { fallbackPhoto, localizePlace, localizeProduceName } = context.window.mar
 test("localizes common produce names and demo suffixes", () => {
   assert.equal(localizeProduceName("Tomatoes (test)", "gu"), "ટામેટાં (નમૂનો)");
   assert.equal(localizeProduceName("Tomatoes", "hi"), "टमाटर");
+  assert.equal(localizeProduceName("Vegetables", "hi"), "सब्ज़ियाँ");
+  assert.equal(localizeProduceName("Groundnut", "gu"), "મગફળી");
 });
 
 test("localizes known place names without altering unknown location text", () => {

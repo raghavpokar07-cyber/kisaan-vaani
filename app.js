@@ -477,6 +477,7 @@ const state = {
   user: null,
   loading: true,
   signup: null,
+  onboarding: null,
   googleClientId: "",
   crops: [],
   tasks: [],
@@ -946,11 +947,25 @@ async function initialize() {
       try {
         const pending = await api("/auth/signup/pending");
         if (pending.pending) {
-          state.signup = makeSignupForm({
-            email: pending.email,
-            name: pending.name,
-            googlePending: true
-          });
+          if (pending.language) {
+            state.language = pending.language;
+            localStorage.setItem("kv-language", state.language);
+          }
+          if (pending.googlePending && !pending.language) {
+            state.signup = makeSignupForm({
+              step: "language",
+              email: pending.email,
+              name: pending.name,
+              googlePending: true
+            });
+          } else {
+            const account = await api("/auth/signup/complete", {
+              method: "POST",
+              body: JSON.stringify({ name: pending.name, language: pending.language })
+            });
+            await activateAuthenticatedUser(account.user);
+            return;
+          }
         }
       } catch (error) {
         console.warn("Google signup could not be restored:", error.message);
@@ -963,6 +978,13 @@ async function initialize() {
     state.profile = result.user;
     state.language = result.user.language;
     localStorage.setItem("kv-language", state.language);
+    if (result.user.onboardingComplete === false) {
+      state.onboarding = makeOnboardingForm(result.user);
+      state.loading = false;
+      render();
+      return;
+    }
+    state.onboarding = null;
     if (Number.isFinite(result.user.latitude) && Number.isFinite(result.user.longitude)) {
       state.currentLocation = { latitude: result.user.latitude, longitude: result.user.longitude, timestamp: Date.now() };
     }
@@ -984,12 +1006,17 @@ async function activateAuthenticatedUser(user) {
   state.profile = user;
   state.language = user.language;
   state.signup = null;
+  state.onboarding = user.onboardingComplete === false ? makeOnboardingForm(user) : null;
   state.loading = false;
   state.briefingLoaded = false;
   localStorage.setItem("kv-language", state.language);
   state.currentLocation = Number.isFinite(user.latitude) && Number.isFinite(user.longitude)
     ? { latitude: user.latitude, longitude: user.longitude, timestamp: Date.now() }
     : window.kvLocation.getSaved();
+  if (state.onboarding) {
+    render();
+    return;
+  }
   if (continueToBazaarIfRequested()) return;
   await loadFarmData();
   await registerServiceWorker();
@@ -1237,6 +1264,8 @@ function renderProfile() {
 function render() {
   if (state.loading) {
     pageContent.innerHTML = `<article class="content-card loading-card">${icon("progress_activity")}<p>${t("pleaseWait")}</p></article>`;
+  } else if (state.onboarding) {
+    pageContent.innerHTML = renderOnboarding();
   } else if (!state.user) {
     pageContent.innerHTML = renderAuth();
   } else {
@@ -1244,10 +1273,10 @@ function render() {
   pageContent.innerHTML = (renderers[state.page] || renderHome)();
   }
   if (!state.user && !state.loading) mountGoogleButton();
-  document.body.classList.toggle("auth-screen", !state.user && !state.loading);
+  document.body.classList.toggle("auth-screen", (!state.user || state.onboarding) && !state.loading);
   document.documentElement.lang = state.language;
-  document.querySelector(".language-control").hidden = !state.user;
-  document.querySelector("#set-my-location").hidden = !state.user;
+  document.querySelector(".language-control").hidden = !state.user || Boolean(state.onboarding);
+  document.querySelector("#set-my-location").hidden = !state.user || Boolean(state.onboarding);
   document.querySelector("#language-label").textContent = ({ en: "English", gu: "ગુજરાતી", hi: "हिन्दी", mr: "मराठी", pa: "ਪੰਜਾਬੀ", ta: "தமிழ்", te: "తెలుగు", ja: "日本語", ml: "മലയാളം", raj: "राजस्थानी", bih: "बिहारी", bgc: "हरियाणवी", de: "Deutsch", fr: "Français", es: "Español", "zh-CN": "简体中文", ko: "한국어", "en-GB": "British English", "pt-BR": "Português (Brasil)", ne: "नेपाली", hne: "छत्तीसगढ़ी", kn: "ಕನ್ನಡ", "ms-MY": "Bahasa Melayu", af: "Afrikaans", as: "অসমীয়া", bn: "বাংলা", brx: "बड़ो", doi: "डोगरी", ks: "कॉशुर", kok: "कोंकणी", mai: "मैथिली", mni: "ꯃꯤꯇꯩ", or: "ଓଡ଼ିଆ", sa: "संस्कृतम्", sat: "ᱥᱟᱱᱛᱟᱲ", sd: "سنڌي", ur: "اردو" })[state.language] || "English";
   document.querySelectorAll("#language-options [data-language]").forEach(option => {
     option.setAttribute("aria-selected", String(option.dataset.language === state.language));
@@ -1285,7 +1314,7 @@ const signupCropPhotoOptions = [
 ];
 function authText(key) {
   if (key === "gpsFarm") return gpsFarmNames[state.language] || gpsFarmNames.en;
-  return (authFlowCopy[state.language] || authFlowCopy.en)[key] || authFlowCopy.en[key] || key;
+  return signupFlowLabels[state.language]?.[key] || (authFlowCopy[state.language] || authFlowCopy.en)[key] || authFlowCopy.en[key] || key;
 }
 const emailAuthLabels = {
   signInTitle: "Sign in to Kisaan Vaani",
@@ -1294,6 +1323,8 @@ const emailAuthLabels = {
   email: "Email address",
   password: "Password",
   signIn: "Sign in",
+  signInDivider: "or sign in with email",
+  signupDivider: "or sign up with email",
   signUp: "Create account",
   googleSetup: "Google sign-in is unavailable until GOOGLE_CLIENT_ID is configured.",
   switchToSignup: "New here? Create an account",
@@ -1307,24 +1338,62 @@ const emailAuthLabels = {
   locationLoading: "Getting your location...",
   locationFallback: "If location access is unavailable, enter your village or district."
 };
+const signupFlowLabels = {
+  en: { signInTitle: "Sign in to Kisaan Vaani", signUpTitle: "Create your farmer account", authIntro: "Use your email and password or continue with Google.", email: "Email address", password: "Password", signIn: "Sign in", switchToSignup: "New here? Create an account", switchToLogin: "Already have an account? Sign in", passwordHelp: "Use 10 to 128 characters.", phoneOptional: "Phone number (optional)", farmFactory: "Farm / factory name", language: "Preferred language", googleSetup: "Google sign-in is unavailable until GOOGLE_CLIENT_ID is configured.", locationLoading: "Getting your location...", locationFallback: "If location access is unavailable, enter your village or district.", continue: "Continue", back: "Back", stepLanguage: "LANGUAGE", stepAccount: "ACCOUNT", stepFarm: "FARM & CROPS", setupTitle: "Set up your farm", chooseLanguage: "Choose your language", languageIntro: "Your advice, reminders, and dashboard will use this language.", accountIntro: "Add your name and sign-in details.", farmTitle: "Set up your farm", farmIntro: "Add your farm name and location, then select the crops you grow.", farmPhotoHelp: "Choose a cover photo for your farm profile.", cropsHelp: "Your crops help personalize the daily AI plan.", finish: "Finish setup & open dashboard" },
+  gu: { signInTitle: "કિસાન વાણીમાં સાઇન ઇન કરો", signUpTitle: "તમારું ખેડૂત ખાતું બનાવો", authIntro: "ઇમેઇલ અને પાસવર્ડથી સાઇન ઇન કરો અથવા Google સાથે ચાલુ રાખો.", email: "ઇમેઇલ સરનામું", password: "પાસવર્ડ", signIn: "સાઇન ઇન", switchToSignup: "નવા છો? ખાતું બનાવો", switchToLogin: "પહેલેથી ખાતું છે? સાઇન ઇન કરો", passwordHelp: "10 થી 128 અક્ષરોનો પાસવર્ડ વાપરો.", phoneOptional: "ફોન નંબર (વૈકલ્પિક)", farmFactory: "ખેતર / ફેક્ટરીનું નામ", language: "પસંદગીની ભાષા", googleSetup: "GOOGLE_CLIENT_ID સેટ થાય ત્યાં સુધી Google સાઇન ઇન ઉપલબ્ધ નથી.", locationLoading: "તમારું સ્થાન મેળવી રહ્યા છીએ...", locationFallback: "સ્થાન ન મળે તો ગામ અથવા જિલ્લો લખો.", continue: "આગળ વધો", back: "પાછળ", stepLanguage: "ભાષા", stepAccount: "ખાતું", stepFarm: "ખેતર અને પાક", setupTitle: "તમારા ખેતરની માહિતી આપો", chooseLanguage: "તમારી ભાષા પસંદ કરો", languageIntro: "સલાહ, યાદીઓ અને ડેશબોર્ડ આ ભાષામાં રહેશે.", accountIntro: "તમારું નામ અને સાઇન-ઇન વિગતો ઉમેરો.", farmTitle: "તમારા ખેતરની માહિતી આપો", farmIntro: "ખેતરનું નામ અને સ્થાન આપો, પછી પાક પસંદ કરો.", farmPhotoHelp: "ખેતરની પ્રોફાઇલ માટે કવર ફોટો પસંદ કરો.", cropsHelp: "તમારા પાક દૈનિક AI યોજના વ્યક્તિગત બનાવશે.", finish: "સેટઅપ પૂર્ણ કરો અને ડેશબોર્ડ ખોલો" },
+  hi: { signInTitle: "किसान वाणी में साइन इन करें", signUpTitle: "अपना किसान खाता बनाएँ", authIntro: "ईमेल और पासवर्ड से साइन इन करें या Google से जारी रखें।", email: "ईमेल पता", password: "पासवर्ड", signIn: "साइन इन", switchToSignup: "नए हैं? खाता बनाएँ", switchToLogin: "पहले से खाता है? साइन इन करें", passwordHelp: "10 से 128 अक्षरों का पासवर्ड रखें।", phoneOptional: "फ़ोन नंबर (वैकल्पिक)", farmFactory: "खेत / फ़ैक्टरी का नाम", language: "पसंदीदा भाषा", googleSetup: "GOOGLE_CLIENT_ID सेट होने तक Google साइन-इन उपलब्ध नहीं है।", locationLoading: "आपकी जगह पता कर रहे हैं...", locationFallback: "जगह न मिले तो गाँव या ज़िला लिखें।", continue: "आगे बढ़ें", back: "पीछे", stepLanguage: "भाषा", stepAccount: "खाता", stepFarm: "खेत और फसलें", setupTitle: "अपने खेत की जानकारी दें", chooseLanguage: "अपनी भाषा चुनें", languageIntro: "सलाह, रिमाइंडर और डैशबोर्ड इसी भाषा में होंगे।", accountIntro: "अपना नाम और साइन-इन विवरण भरें।", farmTitle: "अपने खेत की जानकारी दें", farmIntro: "खेत का नाम और जगह भरें, फिर अपनी फसलें चुनें।", farmPhotoHelp: "खेत की प्रोफ़ाइल के लिए कवर फोटो चुनें।", cropsHelp: "आपकी फसलें रोज़ की AI योजना को आपके मुताबिक बनाएँगी।", finish: "सेटअप पूरा करें और डैशबोर्ड खोलें" },
+  mr: { signInTitle: "किसान वाणीमध्ये साइन इन करा", signUpTitle: "तुमचे शेतकरी खाते तयार करा", authIntro: "ईमेल आणि पासवर्ड वापरा किंवा Google सह पुढे जा.", email: "ईमेल पत्ता", password: "पासवर्ड", signIn: "साइन इन", switchToSignup: "नवीन आहात? खाते तयार करा", switchToLogin: "आधीच खाते आहे? साइन इन करा", passwordHelp: "10 ते 128 अक्षरांचा पासवर्ड वापरा.", phoneOptional: "फोन नंबर (ऐच्छिक)", farmFactory: "शेत / कारखान्याचे नाव", language: "पसंतीची भाषा", googleSetup: "GOOGLE_CLIENT_ID सेट होईपर्यंत Google साइन इन उपलब्ध नाही.", locationLoading: "तुमचे स्थान मिळवत आहोत...", locationFallback: "स्थान मिळत नसेल तर गाव किंवा जिल्हा लिहा.", continue: "पुढे चला", back: "मागे", stepLanguage: "भाषा", stepAccount: "खाते", stepFarm: "शेत आणि पिके", setupTitle: "तुमच्या शेताची माहिती द्या", chooseLanguage: "तुमची भाषा निवडा", languageIntro: "सल्ला, आठवणी आणि डॅशबोर्ड या भाषेत दिसतील.", accountIntro: "तुमचे नाव आणि साइन-इन तपशील भरा.", farmTitle: "तुमच्या शेताची माहिती द्या", farmIntro: "शेताचे नाव व ठिकाण भरा आणि पिके निवडा.", farmPhotoHelp: "शेताच्या प्रोफाइलसाठी कव्हर फोटो निवडा.", cropsHelp: "तुमची पिके रोजची AI योजना वैयक्तिक करतील.", finish: "सेटअप पूर्ण करा आणि डॅशबोर्ड उघडा" },
+  pa: { signInTitle: "ਕਿਸਾਨ ਵਾਣੀ ਵਿੱਚ ਸਾਈਨ ਇਨ ਕਰੋ", signUpTitle: "ਆਪਣਾ ਕਿਸਾਨ ਖਾਤਾ ਬਣਾਓ", authIntro: "ਈਮੇਲ ਅਤੇ ਪਾਸਵਰਡ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ ਜਾਂ Google ਨਾਲ ਜਾਰੀ ਰੱਖੋ।", email: "ਈਮੇਲ ਪਤਾ", password: "ਪਾਸਵਰਡ", signIn: "ਸਾਈਨ ਇਨ", switchToSignup: "ਨਵੇਂ ਹੋ? ਖਾਤਾ ਬਣਾਓ", switchToLogin: "ਪਹਿਲਾਂ ਤੋਂ ਖਾਤਾ ਹੈ? ਸਾਈਨ ਇਨ ਕਰੋ", passwordHelp: "10 ਤੋਂ 128 ਅੱਖਰਾਂ ਦਾ ਪਾਸਵਰਡ ਵਰਤੋ।", phoneOptional: "ਫ਼ੋਨ ਨੰਬਰ (ਵਿਕਲਪਿਕ)", farmFactory: "ਖੇਤ / ਫੈਕਟਰੀ ਦਾ ਨਾਮ", language: "ਪਸੰਦੀਦਾ ਭਾਸ਼ਾ", googleSetup: "GOOGLE_CLIENT_ID ਸੈੱਟ ਹੋਣ ਤੱਕ Google ਸਾਈਨ-ਇਨ ਉਪਲਬਧ ਨਹੀਂ ਹੈ।", locationLoading: "ਤੁਹਾਡੀ ਥਾਂ ਲੱਭ ਰਹੇ ਹਾਂ...", locationFallback: "ਥਾਂ ਨਾ ਮਿਲੇ ਤਾਂ ਪਿੰਡ ਜਾਂ ਜ਼ਿਲ੍ਹਾ ਲਿਖੋ।", continue: "ਅੱਗੇ ਵਧੋ", back: "ਪਿੱਛੇ", stepLanguage: "ਭਾਸ਼ਾ", stepAccount: "ਖਾਤਾ", stepFarm: "ਖੇਤ ਅਤੇ ਫ਼ਸਲਾਂ", setupTitle: "ਆਪਣੇ ਖੇਤ ਬਾਰੇ ਦੱਸੋ", chooseLanguage: "ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ", languageIntro: "ਸਲਾਹ, ਯਾਦ-ਦਿਹਾਨੀਆਂ ਅਤੇ ਡੈਸ਼ਬੋਰਡ ਇਸੇ ਭਾਸ਼ਾ ਵਿੱਚ ਹੋਣਗੇ।", accountIntro: "ਆਪਣਾ ਨਾਮ ਅਤੇ ਸਾਈਨ-ਇਨ ਵੇਰਵੇ ਭਰੋ।", farmTitle: "ਆਪਣੇ ਖੇਤ ਬਾਰੇ ਦੱਸੋ", farmIntro: "ਖੇਤ ਦਾ ਨਾਮ ਅਤੇ ਥਾਂ ਭਰੋ, ਫਿਰ ਆਪਣੀਆਂ ਫ਼ਸਲਾਂ ਚੁਣੋ।", farmPhotoHelp: "ਖੇਤ ਦੀ ਪ੍ਰੋਫ਼ਾਈਲ ਲਈ ਕਵਰ ਤਸਵੀਰ ਚੁਣੋ।", cropsHelp: "ਤੁਹਾਡੀਆਂ ਫ਼ਸਲਾਂ ਰੋਜ਼ਾਨਾ AI ਯੋਜਨਾ ਨੂੰ ਤੁਹਾਡੇ ਮੁਤਾਬਕ ਬਣਾਉਣਗੀਆਂ।", finish: "ਸੈੱਟਅੱਪ ਪੂਰਾ ਕਰੋ ਅਤੇ ਡੈਸ਼ਬੋਰਡ ਖੋਲ੍ਹੋ" },
+  ta: { signInTitle: "கிசான் வாணியில் உள்நுழையவும்", signUpTitle: "உங்கள் விவசாயி கணக்கை உருவாக்கவும்", authIntro: "மின்னஞ்சல் மற்றும் கடவுச்சொல்லைப் பயன்படுத்தவும் அல்லது Google மூலம் தொடரவும்.", email: "மின்னஞ்சல் முகவரி", password: "கடவுச்சொல்", signIn: "உள்நுழைக", switchToSignup: "புதியவரா? கணக்கை உருவாக்கவும்", switchToLogin: "ஏற்கனவே கணக்கு உள்ளதா? உள்நுழைக", passwordHelp: "10 முதல் 128 எழுத்துகள் கொண்ட கடவுச்சொல்லைப் பயன்படுத்தவும்.", phoneOptional: "தொலைபேசி எண் (விருப்பம்)", farmFactory: "பண்ணை / தொழிற்சாலை பெயர்", language: "விருப்ப மொழி", googleSetup: "GOOGLE_CLIENT_ID அமைக்கும் வரை Google உள்நுழைவு கிடைக்காது.", locationLoading: "உங்கள் இருப்பிடத்தைப் பெறுகிறோம்...", locationFallback: "இருப்பிடம் கிடைக்காவிட்டால் கிராமம் அல்லது மாவட்டத்தை உள்ளிடவும்.", continue: "தொடரவும்", back: "பின்னால்", stepLanguage: "மொழி", stepAccount: "கணக்கு", stepFarm: "பண்ணை மற்றும் பயிர்கள்", setupTitle: "உங்கள் பண்ணை விவரங்களைச் சேர்க்கவும்", chooseLanguage: "உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்", languageIntro: "ஆலோசனைகள், நினைவூட்டல்கள் மற்றும் டாஷ்போர்டு இந்த மொழியில் இருக்கும்.", accountIntro: "உங்கள் பெயர் மற்றும் உள்நுழைவு விவரங்களை உள்ளிடவும்.", farmTitle: "உங்கள் பண்ணை விவரங்களைச் சேர்க்கவும்", farmIntro: "பண்ணையின் பெயர் மற்றும் இருப்பிடத்தைச் சேர்த்து பயிர்களைத் தேர்ந்தெடுக்கவும்.", farmPhotoHelp: "பண்ணை சுயவிவரத்திற்கான அட்டைப் படத்தைத் தேர்ந்தெடுக்கவும்.", cropsHelp: "உங்கள் பயிர்கள் தினசரி AI திட்டத்தை உங்களுக்கேற்றதாக மாற்றும்.", finish: "அமைப்பை முடித்து டாஷ்போர்டைத் திறக்கவும்" },
+  te: { signInTitle: "కిసాన్ వాణిలో సైన్ ఇన్ చేయండి", signUpTitle: "మీ రైతు ఖాతాను సృష్టించండి", authIntro: "ఇమెయిల్, పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయండి లేదా Googleతో కొనసాగండి.", email: "ఇమెయిల్ చిరునామా", password: "పాస్‌వర్డ్", signIn: "సైన్ ఇన్", switchToSignup: "కొత్తవారా? ఖాతాను సృష్టించండి", switchToLogin: "ఇప్పటికే ఖాతా ఉందా? సైన్ ఇన్ చేయండి", passwordHelp: "10 నుండి 128 అక్షరాల పాస్‌వర్డ్ వాడండి.", phoneOptional: "ఫోన్ నంబర్ (ఐచ్ఛికం)", farmFactory: "పొలం / ఫ్యాక్టరీ పేరు", language: "ఇష్టమైన భాష", googleSetup: "GOOGLE_CLIENT_ID సెట్ చేసే వరకు Google సైన్-ఇన్ అందుబాటులో ఉండదు.", locationLoading: "మీ స్థానాన్ని పొందుతున్నాం...", locationFallback: "స్థానం అందుబాటులో లేకపోతే గ్రామం లేదా జిల్లాను నమోదు చేయండి.", continue: "కొనసాగించండి", back: "వెనక్కి", stepLanguage: "భాష", stepAccount: "ఖాతా", stepFarm: "పొలం మరియు పంటలు", setupTitle: "మీ పొలం వివరాలను జోడించండి", chooseLanguage: "మీ భాషను ఎంచుకోండి", languageIntro: "సలహాలు, రిమైండర్‌లు, డాష్‌బోర్డ్ ఈ భాషలో ఉంటాయి.", accountIntro: "మీ పేరు, సైన్-ఇన్ వివరాలను నమోదు చేయండి.", farmTitle: "మీ పొలం వివరాలను జోడించండి", farmIntro: "పొలం పేరు, స్థానాన్ని నమోదు చేసి పంటలను ఎంచుకోండి.", farmPhotoHelp: "పొలం ప్రొఫైల్ కోసం కవర్ ఫోటోను ఎంచుకోండి.", cropsHelp: "మీ పంటలు రోజువారీ AI ప్రణాళికను మీకు అనుగుణంగా మారుస్తాయి.", finish: "సెటప్ పూర్తి చేసి డాష్‌బోర్డ్ తెరవండి" }
+};
+const authDividerLabels = {
+  en: ["or sign in with email", "or sign up with email"],
+  gu: ["અથવા ઇમેઇલથી સાઇન ઇન કરો", "અથવા ઇમેઇલથી ખાતું બનાવો"],
+  hi: ["या ईमेल से साइन इन करें", "या ईमेल से खाता बनाएँ"],
+  mr: ["किंवा ईमेलने साइन इन करा", "किंवा ईमेलने खाते तयार करा"],
+  pa: ["ਜਾਂ ਈਮੇਲ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ", "ਜਾਂ ਈਮੇਲ ਨਾਲ ਖਾਤਾ ਬਣਾਓ"],
+  ta: ["அல்லது மின்னஞ்சல் மூலம் உள்நுழைக", "அல்லது மின்னஞ்சல் மூலம் கணக்கை உருவாக்கவும்"],
+  te: ["లేదా ఇమెయిల్‌తో సైన్ ఇన్ చేయండి", "లేదా ఇమెయిల్‌తో ఖాతాను సృష్టించండి"]
+};
+Object.entries(authDividerLabels).forEach(([language, [signInDivider, signupDivider]]) => {
+  Object.assign(signupFlowLabels[language], { signInDivider, signupDivider });
+});
+const authHeroCopy = {
+  en: ["BUILT FOR YOUR FARM", "Grow with confidence.", "Practical guidance, crop-aware reminders, and local insights—all in one place.", "Your daily crop plan", "Local weather updates", "Help in your language"],
+  gu: ["તમારા ખેતર માટે", "વિશ્વાસ સાથે વિકાસ કરો.", "વ્યવહારુ માર્ગદર્શન, પાક આધારિત યાદીઓ અને સ્થાનિક માહિતી—બધું એક જ જગ્યાએ.", "તમારા પાકની દૈનિક યોજના", "સ્થાનિક હવામાન અપડેટ", "તમારી ભાષામાં મદદ"],
+  hi: ["आपके खेत के लिए", "भरोसे के साथ आगे बढ़ें।", "काम की सलाह, फसल के अनुसार रिमाइंडर और स्थानीय जानकारी—सब एक जगह।", "आपकी रोज़ की फसल योजना", "स्थानीय मौसम अपडेट", "आपकी भाषा में मदद"],
+  mr: ["तुमच्या शेतासाठी", "आत्मविश्वासाने वाढवा.", "उपयुक्त सल्ला, पिकानुसार आठवणी आणि स्थानिक माहिती—सर्व एकाच ठिकाणी.", "तुमची रोजची पीक योजना", "स्थानिक हवामान अपडेट", "तुमच्या भाषेत मदत"],
+  pa: ["ਤੁਹਾਡੇ ਖੇਤ ਲਈ", "ਭਰੋਸੇ ਨਾਲ ਅੱਗੇ ਵਧੋ।", "ਕੰਮ ਦੀ ਸਲਾਹ, ਫ਼ਸਲ ਮੁਤਾਬਕ ਯਾਦ-ਦਿਹਾਨੀਆਂ ਅਤੇ ਸਥਾਨਕ ਜਾਣਕਾਰੀ—ਸਭ ਇੱਕ ਥਾਂ।", "ਤੁਹਾਡੀ ਰੋਜ਼ਾਨਾ ਫ਼ਸਲ ਯੋਜਨਾ", "ਸਥਾਨਕ ਮੌਸਮ ਅਪਡੇਟ", "ਤੁਹਾਡੀ ਭਾਸ਼ਾ ਵਿੱਚ ਮਦਦ"],
+  ta: ["உங்கள் பண்ணைக்காக", "நம்பிக்கையுடன் வளருங்கள்.", "பயனுள்ள வழிகாட்டுதல், பயிருக்கு ஏற்ற நினைவூட்டல்கள், உள்ளூர் தகவல்கள்—அனைத்தும் ஒரே இடத்தில்.", "உங்கள் தினசரி பயிர் திட்டம்", "உள்ளூர் வானிலை புதுப்பிப்புகள்", "உங்கள் மொழியில் உதவி"],
+  te: ["మీ పొలం కోసం", "నమ్మకంగా అభివృద్ధి చెందండి.", "ఉపయోగకరమైన మార్గదర్శకం, పంటకు తగిన రిమైండర్‌లు, స్థానిక సమాచారం—అన్నీ ఒకే చోట.", "మీ రోజువారీ పంట ప్రణాళిక", "స్థానిక వాతావరణ సమాచారం", "మీ భాషలో సహాయం"]
+};
 function emailAuthText(key) {
-  return emailAuthLabels[key] || key;
+  return signupFlowLabels[state.language]?.[key] || emailAuthLabels[key] || key;
 }
 function makeSignupForm(seed = {}) {
   return {
+    step: seed.step || "language",
     name: seed.name || "",
-    farmName: "",
     email: seed.email || "",
     password: "",
+    language: seed.language || state.language,
+    previousLanguage: state.language,
+    googlePending: Boolean(seed.googlePending),
+  };
+}
+function makeOnboardingForm(user) {
+  return {
+    step: "farm",
+    farmName: "",
     phone: "",
     location: "",
     latitude: null,
     longitude: null,
-    language: state.language,
     farmPhoto: "assets/wheat-field.jpg",
     crops: [],
-    googlePending: Boolean(seed.googlePending),
-    locationLoading: false
+    locationLoading: false,
+    language: user.language
   };
 }
 function renderGoogleSignInSlot() {
@@ -1332,45 +1401,89 @@ function renderGoogleSignInSlot() {
     ? `<div id="google-signin-button" class="google-signin-slot"></div>`
     : `<p class="demo-note">${escapeHtml(emailAuthText("googleSetup"))}</p>`;
 }
+function renderAuthHero() {
+  const [label, title, intro, dailyPlan, weather, languageHelp] = authHeroCopy[state.language] || authHeroCopy.en;
+  return `<aside class="auth-hero">
+    <div class="auth-hero-top"><span class="auth-hero-icon">${icon("agriculture")}</span><span class="auth-hero-label">${escapeHtml(label)}</span></div>
+    <div class="auth-hero-copy"><p class="auth-hero-kicker">Kisaan Vaani</p><h2>${escapeHtml(title)}</h2><p>${escapeHtml(intro)}</p></div>
+    <div class="auth-hero-points"><span>${icon("task_alt")} ${escapeHtml(dailyPlan)}</span><span>${icon("partly_cloudy_day")} ${escapeHtml(weather)}</span><span>${icon("forum")} ${escapeHtml(languageHelp)}</span></div>
+    <p class="auth-hero-footer">${escapeHtml(t("brandTagline"))}</p>
+  </aside>`;
+}
+function renderAuthPanel(content, className = "") {
+  return `<section class="auth-panel auth-layout ${className}">${renderAuthHero()}<div class="auth-content">${content}</div></section>`;
+}
 function renderAuth() {
   if (state.signup) return renderSignupForm();
-  return `<section class="auth-panel"><div class="auth-mark">${icon("agriculture")}</div><span class="eyebrow">${t("brandTagline")}</span><h1>${escapeHtml(emailAuthText("signInTitle"))}</h1><p>${escapeHtml(emailAuthText("authIntro"))}</p>
+  return renderAuthPanel(`<div class="auth-heading"><span class="auth-step-label">WELCOME BACK</span><h1>${escapeHtml(emailAuthText("signInTitle"))}</h1><p>${escapeHtml(emailAuthText("authIntro"))}</p></div>
     ${renderGoogleSignInSlot()}
-    <p class="auth-divider"><span>or sign in with email</span></p>
+    <p class="auth-divider"><span>${escapeHtml(emailAuthText("signInDivider"))}</span></p>
     <form id="email-login-form" class="auth-form"><div class="form-field"><label for="login-email">${escapeHtml(emailAuthText("email"))}</label><input id="login-email" name="email" type="email" autocomplete="email" maxlength="254" required></div>
       <div class="form-field"><label for="login-password">${escapeHtml(emailAuthText("password"))}</label><input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="128" required></div>
       <button class="primary-button auth-submit" type="submit">${escapeHtml(emailAuthText("signIn"))}</button></form>
-    <button class="text-button auth-switch" type="button" data-action="auth-mode-signup">${escapeHtml(emailAuthText("switchToSignup"))}</button>
-  </section>`;
+    <button class="text-button auth-switch" type="button" data-action="auth-mode-signup">${escapeHtml(emailAuthText("switchToSignup"))}</button>`);
 }
 function renderSignupForm() {
   const signup = state.signup;
   const languages = [...document.querySelectorAll("#language-options [data-language]")];
   const googlePending = signup.googlePending;
-  const emailFields = googlePending
-    ? `<div class="form-field"><label>${escapeHtml(emailAuthText("googleAccount"))}</label><input type="email" value="${escapeHtml(signup.email)}" disabled></div>`
-    : `<div class="form-field"><label for="signup-email">${escapeHtml(emailAuthText("email"))}</label><input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" value="${escapeHtml(signup.email)}" required></div>
-      <div class="form-field"><label for="signup-password">${escapeHtml(emailAuthText("password"))}</label><input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><small>${escapeHtml(emailAuthText("passwordHelp"))}</small></div>`;
-  return `<section class="auth-panel onboarding-panel"><div class="auth-mark">${icon("agriculture")}</div><span class="eyebrow">${t("brandTagline")}</span><h1>${escapeHtml(emailAuthText("signUpTitle"))}</h1>
-    ${googlePending ? "" : `${renderGoogleSignInSlot()}<p class="auth-divider"><span>or create an account with email</span></p>`}
-    <form id="signup-form" class="auth-form">
-      ${emailFields}
-      <div class="form-field"><label for="signup-name">${t("authName")}</label><input id="signup-name" name="name" autocomplete="name" value="${escapeHtml(signup.name)}" minlength="2" maxlength="80" required></div>
-      <div class="form-field"><label for="signup-farm">${escapeHtml(emailAuthText("farmFactory"))}</label><input id="signup-farm" name="farmName" autocomplete="organization" value="${escapeHtml(signup.farmName)}" minlength="2" maxlength="120" required></div>
-      <div class="form-field"><label for="signup-phone">${escapeHtml(emailAuthText("phoneOptional"))}</label><input id="signup-phone" name="phone" type="tel" autocomplete="tel" value="${escapeHtml(signup.phone)}" placeholder="+91 98765 43210"></div>
-      <div class="form-field"><label for="signup-location">${authText("location")}</label><input id="signup-location" name="location" autocomplete="address-level2" value="${escapeHtml(signup.location)}" maxlength="120" ${signup.latitude === null ? "required" : ""}></div>
-      <button class="secondary-button" type="button" data-action="signup-location" ${signup.locationLoading ? "disabled" : ""}>${icon("my_location")} ${signup.locationLoading ? escapeHtml(emailAuthText("locationLoading")) : authText("useLocation")}</button>
-      <p class="demo-note" id="signup-location-status">${signup.latitude !== null ? authText("locationSet") : escapeHtml(emailAuthText("locationFallback"))}</p>
-      <div class="form-field"><label for="signup-language">${escapeHtml(emailAuthText("language"))}</label><select id="signup-language" name="language">${languages.map(option => `<option value="${escapeHtml(option.dataset.language)}" ${signup.language === option.dataset.language ? "selected" : ""}>${escapeHtml(option.textContent.trim())}</option>`).join("")}</select></div>
-      <fieldset class="signup-photo-fieldset"><legend>${authText("farmPhoto")}</legend><p>${authText("farmPhotoHelp")}</p><div class="signup-photo-options">${signupCropPhotoOptions.map(([crop, photo]) => {
-        const label = window.marketLocalization.localizeProduceName(crop, state.language);
-        return `<label class="signup-photo-option"><input type="radio" name="farmPhoto" value="${photo}" aria-label="${escapeHtml(label)}" ${signup.farmPhoto === photo ? "checked" : ""}><img src="${photo}" alt="" loading="lazy"><span>${escapeHtml(label)}</span></label>`;
-      }).join("")}</div></fieldset>
-      <fieldset class="signup-photo-fieldset"><legend>${authText("crops")}</legend><div class="signup-crop-options">${signupCropPhotoOptions.map(([crop, photo]) => `<label class="signup-crop-option"><input type="checkbox" name="crops" value="${escapeHtml(crop)}" ${signup.crops.includes(crop) ? "checked" : ""}><img src="${photo}" alt="" loading="lazy"><span>${escapeHtml(window.marketLocalization.localizeProduceName(crop, state.language))}</span></label>`).join("")}</div></fieldset>
-      <button class="primary-button auth-submit" type="submit">${escapeHtml(emailAuthText("signUp"))}</button>
-    </form>
-    <button class="text-button auth-switch" type="button" data-action="${googlePending ? "cancel-google-signup" : "auth-mode-login"}">${escapeHtml(emailAuthText("switchToLogin"))}</button>
-  </section>`;
+  const steps = ["language", "credentials"];
+  const stepIndex = steps.indexOf(signup.step);
+  const stepLabels = ["stepLanguage", "stepAccount"];
+  const progress = `<div class="signup-progress"><div class="signup-progress-copy"><span>${escapeHtml(emailAuthText("setupTitle"))}</span><strong>${escapeHtml(emailAuthText(stepLabels[stepIndex]))} · ${stepIndex + 1}/${steps.length}</strong></div><div class="signup-progress-track"><span style="width:${((stepIndex + 1) / steps.length) * 100}%"></span></div></div>`;
+  const account = signup.email
+    ? `<p class="signup-account">${icon(googlePending ? "verified_user" : "alternate_email")} ${escapeHtml(signup.email)}</p>`
+    : "";
+  let stepContent = "";
+  if (signup.step === "language") {
+    stepContent = `<div class="auth-heading"><span class="auth-step-label">${escapeHtml(emailAuthText("stepLanguage"))} · 1/${steps.length}</span><h1>${escapeHtml(emailAuthText("chooseLanguage"))}</h1><p>${escapeHtml(emailAuthText("languageIntro"))}</p></div>
+      <form id="signup-language-form" class="auth-form"><div class="form-field"><label for="signup-language">${escapeHtml(emailAuthText("language"))}</label><select id="signup-language" name="language">${languages.map(option => `<option value="${escapeHtml(option.dataset.language)}" ${signup.language === option.dataset.language ? "selected" : ""}>${escapeHtml(option.textContent.trim())}</option>`).join("")}</select></div><button class="primary-button auth-submit" type="submit">${escapeHtml(emailAuthText("continue"))}</button></form>`;
+  } else {
+    stepContent = `<div class="auth-heading"><span class="auth-step-label">${escapeHtml(emailAuthText("stepAccount"))} · 2/${steps.length}</span><h1>${escapeHtml(emailAuthText("signUpTitle"))}</h1><p>${escapeHtml(emailAuthText("accountIntro"))}</p></div>
+      ${googlePending ? account : `${renderGoogleSignInSlot()}<p class="auth-divider"><span>${escapeHtml(emailAuthText("signupDivider"))}</span></p>`}
+      <form id="signup-credentials-form" class="auth-form">
+        <div class="form-field"><label for="signup-name">${escapeHtml(t("authName"))}</label><input id="signup-name" name="name" autocomplete="name" value="${escapeHtml(signup.name)}" minlength="2" maxlength="80" required></div>
+        ${googlePending ? "" : `<div class="form-field"><label for="signup-email">${escapeHtml(emailAuthText("email"))}</label><input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" value="${escapeHtml(signup.email)}" required></div>
+        <div class="form-field auth-field-wide"><label for="signup-password">${escapeHtml(emailAuthText("password"))}</label><input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required><small>${escapeHtml(emailAuthText("passwordHelp"))}</small></div>`}
+        <button class="primary-button auth-submit auth-field-wide" type="submit">${escapeHtml(emailAuthText("continue"))}</button>
+      </form>`;
+  }
+  const backAction = signup.step === "language" ? "cancel-signup" : "signup-back";
+  const backLabel = signup.step === "language" ? emailAuthText("switchToLogin") : emailAuthText("back");
+  return renderAuthPanel(`<div class="signup-flow">${progress}${stepContent}<button class="text-button auth-switch" type="button" data-action="${backAction}">${escapeHtml(backLabel)}</button></div>`, "onboarding-panel");
+}
+function renderOnboarding() {
+  const onboarding = state.onboarding;
+  const steps = ["farm", "crops"];
+  const stepIndex = steps.indexOf(onboarding.step);
+  const stepLabel = onboarding.step === "farm" ? emailAuthText("stepFarm") : authText("crops");
+  const progress = `<div class="signup-progress"><div class="signup-progress-copy"><span>${escapeHtml(emailAuthText("farmTitle"))}</span><strong>${escapeHtml(stepLabel)} · ${stepIndex + 1}/${steps.length}</strong></div><div class="signup-progress-track"><span style="width:${((stepIndex + 1) / steps.length) * 100}%"></span></div></div>`;
+  let stepContent;
+  if (onboarding.step === "farm") {
+    stepContent = `<div class="auth-heading"><span class="auth-step-label">${escapeHtml(stepLabel)} · 1/${steps.length}</span><h1>${escapeHtml(emailAuthText("farmTitle"))}</h1><p>${escapeHtml(emailAuthText("farmIntro"))}</p></div>
+      <form id="onboarding-farm-form" class="auth-form">
+        <div class="form-field"><label for="onboarding-farm">${escapeHtml(emailAuthText("farmFactory"))}</label><input id="onboarding-farm" name="farmName" autocomplete="organization" value="${escapeHtml(onboarding.farmName)}" minlength="2" maxlength="120" required></div>
+        <div class="form-field"><label for="onboarding-phone">${escapeHtml(emailAuthText("phoneOptional"))}</label><input id="onboarding-phone" name="phone" type="tel" autocomplete="tel" value="${escapeHtml(onboarding.phone)}" placeholder="+91 98765 43210"></div>
+        <div class="form-field"><label for="onboarding-location">${authText("location")}</label><input id="onboarding-location" name="location" autocomplete="address-level2" value="${escapeHtml(onboarding.location)}" maxlength="120" ${onboarding.latitude === null ? "required" : ""}></div>
+        <button class="secondary-button signup-location-button" type="button" data-action="onboarding-location" ${onboarding.locationLoading ? "disabled" : ""}>${icon("my_location")} ${onboarding.locationLoading ? escapeHtml(emailAuthText("locationLoading")) : authText("useLocation")}</button>
+        <p class="demo-note signup-location-status" id="onboarding-location-status">${onboarding.latitude !== null ? authText("locationSet") : escapeHtml(emailAuthText("locationFallback"))}</p>
+        <button class="primary-button auth-submit auth-field-wide" type="submit">${escapeHtml(emailAuthText("continue"))}</button>
+      </form>`;
+  } else {
+    stepContent = `<div class="auth-heading"><span class="auth-step-label">${escapeHtml(stepLabel)} · 2/${steps.length}</span><h1>${escapeHtml(authText("crops"))}</h1><p>${escapeHtml(emailAuthText("cropsHelp"))}</p></div>
+      <form id="onboarding-crops-form" class="auth-form signup-auth-form">
+        <fieldset class="signup-photo-fieldset auth-field-wide"><legend>${authText("farmPhoto")}</legend><p>${escapeHtml(emailAuthText("farmPhotoHelp"))}</p><div class="signup-photo-options">${signupCropPhotoOptions.map(([crop, photo]) => {
+          const label = window.marketLocalization.localizeProduceName(crop, state.language);
+          return `<label class="signup-photo-option"><input type="radio" name="farmPhoto" value="${photo}" aria-label="${escapeHtml(label)}" ${onboarding.farmPhoto === photo ? "checked" : ""}><img src="${photo}" alt="" loading="lazy"><span>${escapeHtml(label)}</span></label>`;
+        }).join("")}</div></fieldset>
+        <fieldset class="signup-photo-fieldset auth-field-wide"><legend>${authText("crops")}</legend><p>${escapeHtml(emailAuthText("cropsHelp"))}</p><div class="signup-crop-options">${signupCropPhotoOptions.map(([crop, photo]) => `<label class="signup-crop-option"><input type="checkbox" name="crops" value="${escapeHtml(crop)}" ${onboarding.crops.includes(crop) ? "checked" : ""}><img src="${photo}" alt="" loading="lazy"><span>${escapeHtml(window.marketLocalization.localizeProduceName(crop, state.language))}</span></label>`).join("")}</div></fieldset>
+        <button class="primary-button auth-submit auth-field-wide" type="submit">${escapeHtml(emailAuthText("finish"))}</button>
+      </form>`;
+  }
+  const backButton = onboarding.step === "crops"
+    ? `<button class="text-button auth-switch" type="button" data-action="onboarding-back">${escapeHtml(emailAuthText("back"))}</button>`
+    : "";
+  return renderAuthPanel(`<div class="signup-flow">${progress}${stepContent}${backButton}</div>`, "onboarding-panel");
 }
 let googleSdkLoading = false;
 let initializedGoogleClientId = "";
@@ -1382,7 +1495,7 @@ function mountGoogleButton() {
     googleSdkLoading = true;
     const script = document.createElement("script");
     script.id = "google-identity-sdk";
-    script.src = "https://accounts.google.com/gsi/client";
+    script.src = `https://accounts.google.com/gsi/client?hl=${encodeURIComponent(state.language)}`;
     script.async = true;
     script.onload = () => {
       googleSdkLoading = false;
@@ -1423,15 +1536,31 @@ async function handleGoogleCredential(response) {
   try {
     const result = await api("/auth/google", {
       method: "POST",
-      body: JSON.stringify({ credential: response.credential })
+      body: JSON.stringify({
+        credential: response.credential,
+        ...(state.signup ? { language: state.signup.language } : {})
+      })
     });
     if (result.user) {
       await activateAuthenticatedUser(result.user);
       return;
     }
+    if (state.signup) {
+      const account = await api("/auth/signup/complete", {
+        method: "POST",
+        body: JSON.stringify({
+          name: state.signup.name || result.name,
+          language: state.signup.language
+        })
+      });
+      await activateAuthenticatedUser(account.user);
+      return;
+    }
     state.signup = makeSignupForm({
+      step: "language",
       name: result.name,
       email: result.email,
+      language: state.language,
       googlePending: true
     });
     state.loading = false;
@@ -1827,6 +1956,7 @@ document.addEventListener("click", async event => {
     state.user = null;
     state.profile = { name: "", farmName: "", location: "", phone: "", language: "en", farmPhoto: null, latitude: null, longitude: null };
     state.signup = null;
+    state.onboarding = null;
     state.crops = [];
     state.tasks = [];
     state.listings = [];
@@ -1944,20 +2074,24 @@ document.addEventListener("click", async event => {
   const action = event.target.closest("[data-action]")?.dataset.action;
   if (action === "auth-mode-signup") {
     if (state.signup?.locationLoading) return;
-    state.signup = makeSignupForm();
+    state.signup = makeSignupForm({ step: "language" });
     render();
     return;
   }
   if (action === "auth-mode-login") {
     if (state.signup?.locationLoading) return;
+    if (state.signup) state.language = state.signup.previousLanguage || "en";
+    localStorage.setItem("kv-language", state.language);
     state.signup = null;
     render();
     return;
   }
-  if (action === "cancel-google-signup") {
+  if (action === "cancel-signup") {
     if (state.signup?.locationLoading) return;
     try {
       await api("/auth/signup/cancel", { method: "POST" });
+      state.language = state.signup?.previousLanguage || "en";
+      localStorage.setItem("kv-language", state.language);
       state.signup = null;
       render();
     } catch (error) {
@@ -1965,24 +2099,54 @@ document.addEventListener("click", async event => {
     }
     return;
   }
-  if (action === "signup-location" && state.signup) {
-    const locationInput = document.querySelector("#signup-location");
-    if (locationInput) state.signup.location = locationInput.value.trim();
-    state.signup.locationLoading = true;
-    const locationButton = event.target.closest("[data-action='signup-location']");
+  if (action === "signup-back" && state.signup) {
+    const form = document.querySelector("#signup-credentials-form");
+    if (form) {
+      const fields = Object.fromEntries(new FormData(form));
+      state.signup.name = fields.name || "";
+      state.signup.email = fields.email || "";
+    }
+    if (!state.signup.googlePending) {
+      try {
+        await api("/auth/signup/cancel", { method: "POST" });
+      } catch (error) {
+        showToast(error.message);
+        return;
+      }
+    }
+    state.signup.step = "language";
+    render();
+    return;
+  }
+  if (action === "onboarding-back" && state.onboarding?.step === "crops") {
+    const form = document.querySelector("#onboarding-crops-form");
+    if (form) {
+      const formData = new FormData(form);
+      state.onboarding.farmPhoto = formData.get("farmPhoto") || state.onboarding.farmPhoto;
+      state.onboarding.crops = formData.getAll("crops");
+    }
+    state.onboarding.step = "farm";
+    render();
+    return;
+  }
+  if (action === "onboarding-location" && state.onboarding?.step === "farm") {
+    const locationInput = document.querySelector("#onboarding-location");
+    if (locationInput) state.onboarding.location = locationInput.value.trim();
+    state.onboarding.locationLoading = true;
+    const locationButton = event.target.closest("[data-action='onboarding-location']");
     if (locationButton) {
       locationButton.disabled = true;
       locationButton.textContent = emailAuthText("locationLoading");
     }
-    const status = document.querySelector("#signup-location-status");
+    const status = document.querySelector("#onboarding-location-status");
     if (status) status.textContent = emailAuthText("locationLoading");
     try {
       const location = await window.kvLocation.request();
-      state.signup.latitude = location.latitude;
-      state.signup.longitude = location.longitude;
-      state.signup.location = state.signup.location || authText("gpsFarm");
+      state.onboarding.latitude = location.latitude;
+      state.onboarding.longitude = location.longitude;
+      state.onboarding.location = state.onboarding.location || authText("gpsFarm");
       if (locationInput) {
-        locationInput.value = state.signup.location;
+        locationInput.value = state.onboarding.location;
         locationInput.required = false;
       }
       if (status) status.textContent = authText("locationSet");
@@ -1990,7 +2154,7 @@ document.addEventListener("click", async event => {
       showToast(error.code ? authText("locationPermission") : error.message);
       if (status) status.textContent = emailAuthText("locationFallback");
     } finally {
-      state.signup.locationLoading = false;
+      state.onboarding.locationLoading = false;
       if (locationButton) {
         locationButton.disabled = false;
         locationButton.innerHTML = `${icon("my_location")} ${authText("useLocation")}`;
@@ -2045,24 +2209,88 @@ document.addEventListener("submit", async event => {
     }
     return;
   }
-  if (event.target.id === "signup-form" && state.signup) {
+  if (event.target.id === "signup-language-form" && state.signup?.step === "language") {
     event.preventDefault();
-    const formData = new FormData(event.target);
-    const values = Object.fromEntries(formData);
-    const payload = {
-      ...values,
-      phone: String(values.phone || "").trim(),
-      latitude: state.signup.latitude,
-      longitude: state.signup.longitude,
-      crops: formData.getAll("crops")
-    };
-    Object.assign(state.signup, payload, { password: "" });
+    const language = String(new FormData(event.target).get("language") || "en");
+    state.signup.language = language;
+    state.language = language;
+    localStorage.setItem("kv-language", language);
+    if (state.signup.googlePending) {
+      state.loading = true;
+      render();
+      try {
+        const account = await api("/auth/signup/complete", {
+          method: "POST",
+          body: JSON.stringify({ name: state.signup.name, language })
+        });
+        await activateAuthenticatedUser(account.user);
+      } catch (error) {
+        state.loading = false;
+        render();
+        showToast(error.message);
+      }
+      return;
+    }
+    state.signup.step = "credentials";
+    render();
+    return;
+  }
+  if (event.target.id === "signup-credentials-form" && state.signup?.step === "credentials") {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.target));
+    state.signup.email = String(values.email || "");
+    state.signup.name = String(values.name || "");
     state.loading = true;
     render();
     try {
-      const result = await api(state.signup.googlePending ? "/auth/signup/complete" : "/auth/signup", {
+      const result = await api("/auth/signup/start", {
         method: "POST",
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...values, language: state.signup.language })
+      });
+      state.signup.email = result.email;
+      state.signup.name = result.name;
+      state.signup.language = result.language;
+      const account = await api("/auth/signup/complete", {
+        method: "POST",
+        body: JSON.stringify({ name: result.name, language: result.language })
+      });
+      await activateAuthenticatedUser(account.user);
+    } catch (error) {
+      state.loading = false;
+      render();
+      showToast(error.message);
+    }
+    return;
+  }
+  if (event.target.id === "onboarding-farm-form" && state.onboarding?.step === "farm") {
+    event.preventDefault();
+    const formData = new FormData(event.target);
+    state.onboarding.farmName = String(formData.get("farmName") || "");
+    state.onboarding.phone = String(formData.get("phone") || "").trim();
+    state.onboarding.location = String(formData.get("location") || "");
+    state.onboarding.step = "crops";
+    render();
+    return;
+  }
+  if (event.target.id === "onboarding-crops-form" && state.onboarding?.step === "crops") {
+    event.preventDefault();
+    const formData = new FormData(event.target);
+    state.onboarding.farmPhoto = String(formData.get("farmPhoto") || "assets/wheat-field.jpg");
+    state.onboarding.crops = formData.getAll("crops");
+    state.loading = true;
+    render();
+    try {
+      const result = await api("/onboarding/complete", {
+        method: "POST",
+        body: JSON.stringify({
+          farmName: state.onboarding.farmName,
+          phone: state.onboarding.phone,
+          location: state.onboarding.location,
+          latitude: state.onboarding.latitude,
+          longitude: state.onboarding.longitude,
+          farmPhoto: state.onboarding.farmPhoto,
+          crops: state.onboarding.crops
+        })
       });
       await activateAuthenticatedUser(result.user);
     } catch (error) {

@@ -18,6 +18,8 @@ services:
         value: /opt/render/project/src/data/uploads/kisaan-vaani.sqlite
       - key: JWT_SECRET
         generateValue: true
+      - key: CONTACT_DATA_KEY
+        sync: false
       - key: BAZAAR_ORIGIN
         value: https://kisaan-bazaar-raghavpokar07.vercel.app
       - key: GOOGLE_CLIENT_ID

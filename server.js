@@ -12,6 +12,7 @@ const jwt = require("jsonwebtoken");
 const multer = require("multer");
 const webpush = require("web-push");
 const { openDatabase, initializeDatabase } = require("./db");
+const { decryptContact, encryptContact, getContactDataKey, hashContact } = require("./contact-data");
 const { hashPassword, verifyPassword } = require("./password-auth");
 
 const ROOT = __dirname;
@@ -207,7 +208,8 @@ function publicUser(user) {
     language: user.language,
     farmPhoto: user.farm_photo || null,
     latitude: user.latitude ?? null,
-    longitude: user.longitude ?? null
+    longitude: user.longitude ?? null,
+    onboardingComplete: Boolean(user.onboarding_complete)
   };
 }
 
@@ -353,8 +355,9 @@ function isVoiceStopQuestion(question) {
 }
 
 function createApp(options = {}) {
-  const db = options.db || openDatabase(process.env.DATABASE_PATH || path.join(ROOT, "data", "kisaan-vaani.sqlite"));
-  initializeDatabase(db);
+  const contactDataKey = getContactDataKey(options.contactDataKey || process.env.CONTACT_DATA_KEY);
+  const db = options.db || openDatabase(process.env.DATABASE_PATH || path.join(ROOT, "data", "kisaan-vaani.sqlite"), contactDataKey);
+  if (options.db) initializeDatabase(db, contactDataKey);
   seedKnowledge(db);
   const weatherCache = new Map();
 
@@ -372,6 +375,14 @@ function createApp(options = {}) {
   }
 
   const secret = options.jwtSecret || process.env.JWT_SECRET || "local-development-secret-change-before-deploy";
+  function hydrateUserContacts(user) {
+    if (!user) return null;
+    return {
+      ...user,
+      email: decryptContact(user.email_ciphertext, "email", contactDataKey) || "",
+      phone: decryptContact(user.phone_ciphertext, "phone", contactDataKey) || ""
+    };
+  }
   const googleClientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
   const googleClient = new OAuth2Client(googleClientId || undefined);
   const googleVerifier = options.googleVerifier || (async credential => {
@@ -455,7 +466,7 @@ function createApp(options = {}) {
   };
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 20,
+    limit: options.authLimit || 20,
     standardHeaders: "draft-7",
     legacyHeaders: false,
     message: { error: "Too many sign-in attempts. Try again later." }
@@ -504,14 +515,15 @@ function createApp(options = {}) {
   function readSessionUser(req, res) {
     const token = req.cookies.kv_session;
     if (!token) return null;
+    let payload;
     try {
-      const payload = jwt.verify(token, secret, { issuer: "kisaan-vaani" });
-      const user = db.prepare("SELECT id, name, farm_name, email, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?").get(payload.sub);
-      return user || null;
+      payload = jwt.verify(token, secret, { issuer: "kisaan-vaani" });
     } catch {
       res.clearCookie("kv_session", { ...authCookieOptions, maxAge: undefined });
       return null;
     }
+    const user = db.prepare("SELECT id, name, farm_name, email_ciphertext, phone_ciphertext, location, language, farm_photo, latitude, longitude, onboarding_complete FROM users WHERE id = ?").get(payload.sub);
+    return hydrateUserContacts(user);
   }
 
   function authenticate(req, res, next) {
@@ -538,7 +550,8 @@ function createApp(options = {}) {
         issuer: "kisaan-vaani-bazaar",
         audience: "kisaan-bazaar"
       });
-      return db.prepare("SELECT id, name, farm_name, email, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?").get(payload.sub) || null;
+      const user = db.prepare("SELECT id, name, farm_name, email_ciphertext, phone_ciphertext, location, language, farm_photo, latitude, longitude, onboarding_complete FROM users WHERE id = ?").get(payload.sub);
+      return hydrateUserContacts(user);
     } catch {
       return null;
     }
@@ -577,65 +590,86 @@ function createApp(options = {}) {
     destination.hash = new URLSearchParams({ kv_handoff: handoff }).toString();
     res.redirect(destination.toString());
   }
-  const googleSignupCookieOptions = { ...authCookieOptions, path: "/api/auth/signup", maxAge: 15 * 60 * 1000 };
-  function readGoogleSignupPending(req, res) {
-    const token = req.cookies.kv_google_signup;
+  const signupCookieOptions = { ...authCookieOptions, path: "/api/auth/signup", maxAge: 15 * 60 * 1000 };
+  function readPendingSignup(req, res, cookieName, issuer) {
+    const token = req.cookies[cookieName];
     if (!token) return null;
     try {
-      return jwt.verify(token, secret, { issuer: "kisaan-vaani-google-signup" });
+      return jwt.verify(token, secret, { issuer });
     } catch {
-      res.clearCookie("kv_google_signup", { ...googleSignupCookieOptions, maxAge: undefined });
+      res.clearCookie(cookieName, { ...signupCookieOptions, maxAge: undefined });
       return null;
     }
   }
-  function createFarmerAccount({ email, passwordHash = null, googleSub = null, profile }) {
+  function readGoogleSignupPending(req, res) {
+    return readPendingSignup(req, res, "kv_google_signup", "kisaan-vaani-google-signup");
+  }
+  function readEmailSignupPending(req, res) {
+    return readPendingSignup(req, res, "kv_email_signup", "kisaan-vaani-email-signup");
+  }
+  function createFarmerAccount({ email, passwordHash = null, googleSub = null, name, language }) {
     const createAccount = db.transaction(() => {
       const result = db.prepare(`
-        INSERT INTO users (name, farm_name, email, password_hash, google_sub, phone, location, language, farm_photo, latitude, longitude)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO users (name, farm_name, email_ciphertext, email_hash, password_hash, google_sub, phone_ciphertext, phone_hash, location, language, farm_photo, latitude, longitude, onboarding_complete)
+        VALUES (?, '', ?, ?, ?, ?, NULL, NULL, '', ?, NULL, NULL, NULL, 0)
       `).run(
-        profile.name, profile.farmName, email, passwordHash, googleSub, profile.phone,
-        profile.location, profile.language, profile.farmPhoto, profile.latitude, profile.longitude
+        name,
+        encryptContact(email, "email", contactDataKey), hashContact(email, "email", contactDataKey),
+        passwordHash, googleSub, language
       );
       const userId = result.lastInsertRowid;
-      const insertCrop = db.prepare(`
-        INSERT INTO crops (user_id, name, location, growth_stage)
-        VALUES (?, ?, ?, 'Seedling')
-      `);
-      profile.crops.forEach(crop => insertCrop.run(userId, crop, profile.location));
-      return db.prepare(`
-        SELECT id, name, farm_name, email, phone, location, language, farm_photo, latitude, longitude
+      return hydrateUserContacts(db.prepare(`
+        SELECT id, name, farm_name, email_ciphertext, phone_ciphertext, location, language, farm_photo, latitude, longitude, onboarding_complete
         FROM users WHERE id = ?
-      `).get(userId);
+      `).get(userId));
     });
     return createAccount();
   }
   authRouter.get("/google/config", (_req, res) => res.json({ clientId: googleClientId || null }));
   authRouter.get("/signup/pending", (req, res) => {
-    const pending = readGoogleSignupPending(req, res);
+    const googlePending = readGoogleSignupPending(req, res);
+    const emailPending = googlePending ? null : readEmailSignupPending(req, res);
+    const pending = googlePending || emailPending;
     if (!pending) return res.json({ pending: false });
-    res.json({ pending: true, email: pending.email, name: pending.googleName || "" });
+    const email = decryptContact(pending.emailCiphertext, "email", contactDataKey);
+    res.json({
+      pending: true,
+      email,
+      name: pending.name || pending.googleName || "",
+      language: pending.language || null,
+      googlePending: Boolean(googlePending)
+    });
   });
   authRouter.post("/signup/cancel", (req, res) => {
-    res.clearCookie("kv_google_signup", { ...googleSignupCookieOptions, maxAge: undefined });
+    res.clearCookie("kv_google_signup", { ...signupCookieOptions, maxAge: undefined });
+    res.clearCookie("kv_email_signup", { ...signupCookieOptions, maxAge: undefined });
     res.status(204).end();
   });
-  authRouter.post("/signup", authLimiter, async (req, res, next) => {
+  authRouter.post("/signup/start", authLimiter, async (req, res, next) => {
     const email = normalizeEmail(req.body.email);
     const password = String(req.body.password || "");
+    const name = String(req.body.name || "").trim();
+    const language = String(req.body.language || "");
     if (!email) return res.status(400).json({ error: "Enter a valid email address." });
     if (password.length < 10 || password.length > 128) return res.status(400).json({ error: "Use a password between 10 and 128 characters." });
-    const { profile, error } = getFarmerProfile(req.body);
-    if (error) return res.status(400).json({ error });
+    if (name.length < 2 || name.length > 80) return res.status(400).json({ error: "Enter your name." });
+    if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
     try {
-      const user = createFarmerAccount({ email, passwordHash: await hashPassword(password), profile });
-      issueSession(res, user);
-      res.status(201).json({ user: publicUser(user) });
-    } catch (createError) {
-      if (createError.code === "SQLITE_CONSTRAINT_UNIQUE") {
-        return res.status(409).json({ error: "An account already uses this email or phone. Sign in instead." });
+      const emailHash = hashContact(email, "email", contactDataKey);
+      if (db.prepare("SELECT 1 FROM users WHERE email_hash = ?").get(emailHash)) {
+        return res.status(409).json({ error: "An account already uses this email. Sign in instead." });
       }
-      next(createError);
+      const passwordHash = await hashPassword(password);
+      const token = jwt.sign({
+        emailCiphertext: encryptContact(email, "email", contactDataKey),
+        passwordHash,
+        name,
+        language
+      }, secret, { expiresIn: "15m", issuer: "kisaan-vaani-email-signup" });
+      res.cookie("kv_email_signup", token, signupCookieOptions);
+      res.status(202).json({ email, name, language });
+    } catch (error) {
+      next(error);
     }
   });
   authRouter.post("/login", authLimiter, async (req, res, next) => {
@@ -644,21 +678,26 @@ function createApp(options = {}) {
     if (!email || !password || password.length > 128) return res.status(400).json({ error: "Enter your email and password." });
     try {
       const user = db.prepare(`
-        SELECT id, name, farm_name, email, password_hash, phone, location, language, farm_photo, latitude, longitude
-        FROM users WHERE email = ?
-      `).get(email);
+        SELECT id, name, farm_name, email_ciphertext, phone_ciphertext, password_hash, location, language, farm_photo, latitude, longitude, onboarding_complete
+        FROM users WHERE email_hash = ?
+      `).get(hashContact(email, "email", contactDataKey));
       if (!user || !user.password_hash || !await verifyPassword(password, user.password_hash)) {
         return res.status(401).json({ error: "Email or password is incorrect." });
       }
-      issueSession(res, user);
-      res.json({ user: publicUser(user) });
+      const hydratedUser = hydrateUserContacts(user);
+      issueSession(res, hydratedUser);
+      res.json({ user: publicUser(hydratedUser) });
     } catch (error) {
       next(error);
     }
   });
   authRouter.post("/google", authLimiter, async (req, res, next) => {
     const credential = String(req.body.credential || "");
+    const signupLanguage = req.body.language === undefined || req.body.language === null || req.body.language === ""
+      ? null
+      : String(req.body.language);
     if (!credential || credential.length > 8192) return res.status(400).json({ error: "Google sign-in credential is missing or invalid." });
+    if (signupLanguage && !LANGUAGES.has(signupLanguage)) return res.status(400).json({ error: "Choose a supported language." });
     try {
       const identity = await googleVerifier(credential);
       const email = normalizeEmail(identity.email);
@@ -668,47 +707,63 @@ function createApp(options = {}) {
       }
 
       let user = db.prepare(`
-        SELECT id, name, farm_name, email, phone, location, language, farm_photo, latitude, longitude
+        SELECT id, name, farm_name, email_ciphertext, phone_ciphertext, location, language, farm_photo, latitude, longitude, onboarding_complete
         FROM users WHERE google_sub = ?
       `).get(subject);
       if (user) {
+        user = hydrateUserContacts(user);
         issueSession(res, user);
         return res.json({ user: publicUser(user) });
       }
 
       user = db.prepare(`
-        SELECT id, name, farm_name, email, google_sub, phone, location, language, farm_photo, latitude, longitude
-        FROM users WHERE email = ?
-      `).get(email);
+        SELECT id, name, farm_name, email_ciphertext, email_hash, google_sub, phone_ciphertext, location, language, farm_photo, latitude, longitude, onboarding_complete
+        FROM users WHERE email_hash = ?
+      `).get(hashContact(email, "email", contactDataKey));
       if (user) {
         if (user.google_sub && user.google_sub !== subject) return res.status(409).json({ error: "This email is already linked to a different Google account." });
         db.prepare("UPDATE users SET google_sub = ? WHERE id = ?").run(subject, user.id);
-        issueSession(res, { ...user, google_sub: subject });
-        return res.json({ user: publicUser({ ...user, google_sub: subject }) });
+        user = hydrateUserContacts({ ...user, google_sub: subject });
+        issueSession(res, user);
+        return res.json({ user: publicUser(user) });
       }
 
       const pendingToken = jwt.sign({
-        email,
+        emailCiphertext: encryptContact(email, "email", contactDataKey),
         googleSub: subject,
-        googleName: String(identity.name || "").trim()
+        googleName: String(identity.name || "").trim(),
+        ...(signupLanguage ? { language: signupLanguage } : {})
       }, secret, { expiresIn: "15m", issuer: "kisaan-vaani-google-signup" });
-      res.cookie("kv_google_signup", pendingToken, googleSignupCookieOptions);
+      res.cookie("kv_google_signup", pendingToken, signupCookieOptions);
       return res.json({ needsSignup: true, email, name: String(identity.name || "").trim() });
     } catch (error) {
       next(error);
     }
   });
   authRouter.post("/signup/complete", authLimiter, (req, res, next) => {
-    const pending = readGoogleSignupPending(req, res);
-    if (!pending || !pending.email || !pending.googleSub) {
-      return res.status(401).json({ error: "Google signup expired. Start signup again." });
+    const googlePending = readGoogleSignupPending(req, res);
+    const emailPending = googlePending ? null : readEmailSignupPending(req, res);
+    const pending = googlePending || emailPending;
+    if (!pending) return res.status(401).json({ error: "Signup expired. Start signup again." });
+    const email = decryptContact(pending.emailCiphertext, "email", contactDataKey);
+    if (!email || (googlePending && !pending.googleSub) || (!googlePending && !pending.passwordHash)) {
+      return res.status(401).json({ error: "Signup expired. Start signup again." });
     }
-    const { profile, error } = getFarmerProfile({ ...req.body, name: req.body.name || pending.googleName });
-    if (error) return res.status(400).json({ error });
+    const name = String(req.body.name || pending.name || pending.googleName || email.split("@")[0]).trim();
+    const language = String(req.body.language || pending.language || "");
+    if (name.length < 2 || name.length > 80) return res.status(400).json({ error: "Enter your name." });
+    if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
     try {
-      const user = createFarmerAccount({ email: pending.email, googleSub: pending.googleSub, profile });
+      const user = createFarmerAccount({
+        email,
+        googleSub: googlePending ? pending.googleSub : null,
+        passwordHash: googlePending ? null : pending.passwordHash,
+        name,
+        language
+      });
       issueSession(res, user);
-      res.clearCookie("kv_google_signup", { ...googleSignupCookieOptions, maxAge: undefined });
+      res.clearCookie("kv_google_signup", { ...signupCookieOptions, maxAge: undefined });
+      res.clearCookie("kv_email_signup", { ...signupCookieOptions, maxAge: undefined });
       res.status(201).json({ user: publicUser(user) });
     } catch (createError) {
       if (createError.code === "SQLITE_CONSTRAINT_UNIQUE") {
@@ -719,7 +774,8 @@ function createApp(options = {}) {
   });
   authRouter.post("/logout", (req, res) => {
     res.clearCookie("kv_session", { ...authCookieOptions, maxAge: undefined });
-    res.clearCookie("kv_google_signup", { ...googleSignupCookieOptions, maxAge: undefined });
+    res.clearCookie("kv_google_signup", { ...signupCookieOptions, maxAge: undefined });
+    res.clearCookie("kv_email_signup", { ...signupCookieOptions, maxAge: undefined });
     res.status(204).end();
   });
   authRouter.get("/me", (req, res) => {
@@ -731,6 +787,7 @@ function createApp(options = {}) {
     if (!returnTo) return res.status(400).send("Invalid Kisaan Bazaar return address.");
     const user = readSessionUser(req, res);
     if (!user) return res.redirect(`/?bazaarReturnTo=${encodeURIComponent(returnTo)}`);
+    if (!user.onboarding_complete) return res.redirect("/");
     return sendBazaarHandoff(res, returnTo, user);
   });
   authRouter.post("/bazaar/exchange", authLimiter, (req, res) => {
@@ -752,8 +809,8 @@ function createApp(options = {}) {
         `).get(payload.nonce, payload.sub, now);
         if (!record) return null;
         db.prepare("DELETE FROM bazaar_handoffs WHERE nonce = ?").run(payload.nonce);
-        return db.prepare("SELECT id, name, farm_name, email, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?")
-          .get(record.user_id);
+        return hydrateUserContacts(db.prepare("SELECT id, name, farm_name, email_ciphertext, phone_ciphertext, location, language, farm_photo, latitude, longitude, onboarding_complete FROM users WHERE id = ?")
+          .get(record.user_id));
       });
       const user = consumeHandoff();
       if (!user) return res.status(401).json({ error: "Your Kisaan Vaani session has expired. Sign in again." });
@@ -773,17 +830,64 @@ function createApp(options = {}) {
     const language = String(req.body.language || user.language);
     if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
     db.prepare("UPDATE users SET language = ? WHERE id = ?").run(language, user.id);
-    const updated = db.prepare("SELECT id, name, farm_name, email, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?").get(user.id);
+    const updated = hydrateUserContacts(db.prepare("SELECT id, name, farm_name, email_ciphertext, phone_ciphertext, location, language, farm_photo, latitude, longitude, onboarding_complete FROM users WHERE id = ?").get(user.id));
     res.json({ user: publicUser(updated) });
   });
   app.use("/api/auth", authRouter);
 
   app.get("/api/profile", authenticate, (req, res) => res.json({ user: publicUser(req.user) }));
+  app.post("/api/onboarding/complete", authenticate, (req, res, next) => {
+    const { profile, error } = getFarmerProfile({
+      ...req.body,
+      name: req.user.name,
+      language: req.user.language
+    });
+    if (error) return res.status(400).json({ error });
+    try {
+      const finishOnboarding = db.transaction(() => {
+        const currentUser = db.prepare("SELECT onboarding_complete FROM users WHERE id = ?").get(req.user.id);
+        if (!currentUser) return null;
+        if (currentUser.onboarding_complete) {
+          return hydrateUserContacts(db.prepare(`
+            SELECT id, name, farm_name, email_ciphertext, phone_ciphertext, location, language, farm_photo, latitude, longitude, onboarding_complete
+            FROM users WHERE id = ?
+          `).get(req.user.id));
+        }
+        db.prepare(`
+          UPDATE users SET farm_name = ?, phone_ciphertext = ?, phone_hash = ?, location = ?,
+            farm_photo = ?, latitude = ?, longitude = ?, onboarding_complete = 1
+          WHERE id = ?
+        `).run(
+          profile.farmName,
+          encryptContact(profile.phone, "phone", contactDataKey),
+          hashContact(profile.phone, "phone", contactDataKey),
+          profile.location, profile.farmPhoto, profile.latitude, profile.longitude, req.user.id
+        );
+        const insertCrop = db.prepare(`
+          INSERT INTO crops (user_id, name, location, growth_stage)
+          VALUES (?, ?, ?, 'Seedling')
+        `);
+        profile.crops.forEach(crop => insertCrop.run(req.user.id, crop, profile.location));
+        return hydrateUserContacts(db.prepare(`
+          SELECT id, name, farm_name, email_ciphertext, phone_ciphertext, location, language, farm_photo, latitude, longitude, onboarding_complete
+          FROM users WHERE id = ?
+        `).get(req.user.id));
+      });
+      const user = finishOnboarding();
+      if (!user) return res.status(404).json({ error: "Farmer account not found." });
+      res.json({ user: publicUser(user) });
+    } catch (createError) {
+      if (createError.code === "SQLITE_CONSTRAINT_UNIQUE") {
+        return res.status(409).json({ error: "That phone number is already used by another account." });
+      }
+      next(createError);
+    }
+  });
   app.patch("/api/profile/language", authenticate, (req, res) => {
     const language = String(req.body.language || "");
     if (!LANGUAGES.has(language)) return res.status(400).json({ error: "Choose a supported language." });
     db.prepare("UPDATE users SET language = ? WHERE id = ?").run(language, req.user.id);
-    const user = db.prepare("SELECT id, name, farm_name, email, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?").get(req.user.id);
+    const user = hydrateUserContacts(db.prepare("SELECT id, name, farm_name, email_ciphertext, phone_ciphertext, location, language, farm_photo, latitude, longitude, onboarding_complete FROM users WHERE id = ?").get(req.user.id));
     res.json({ user: publicUser(user) });
   });
   app.patch("/api/profile", authenticate, (req, res) => {
@@ -810,7 +914,8 @@ function createApp(options = {}) {
     }
     db.prepare("UPDATE users SET name = ?, farm_name = ?, location = ?, language = ?, farm_photo = ?, latitude = ?, longitude = ? WHERE id = ?")
       .run(name, farmName, location, language, farmPhoto, latitude, longitude, req.user.id);
-    res.json({ user: publicUser(db.prepare("SELECT id, name, farm_name, email, phone, location, language, farm_photo, latitude, longitude FROM users WHERE id = ?").get(req.user.id)) });
+    const user = hydrateUserContacts(db.prepare("SELECT id, name, farm_name, email_ciphertext, phone_ciphertext, location, language, farm_photo, latitude, longitude, onboarding_complete FROM users WHERE id = ?").get(req.user.id));
+    res.json({ user: publicUser(user) });
   });
 
   app.get("/api/crops", authenticate, (req, res) => {
@@ -998,7 +1103,7 @@ function createApp(options = {}) {
       SELECT p.id, p.name, p.quantity_kg AS quantityKg, p.total_quantity_kg AS totalQuantityKg, p.price_inr_per_kg AS price,
         p.factory_name AS factoryName, p.location, p.latitude, p.longitude,
         p.photo_path AS photo, p.status, p.created_at AS createdAt,
-        u.farm_name AS farmName, u.phone AS contactPhone
+        u.farm_name AS farmName, u.phone_ciphertext AS contactPhoneCiphertext
       FROM produce_listings p JOIN users u ON u.id = p.user_id
       WHERE ${where.join(" AND ")}
       ORDER BY p.created_at DESC
@@ -1013,8 +1118,9 @@ function createApp(options = {}) {
     } else {
       listings = listings.slice(0, 100);
     }
-    res.json({ listings: listings.map(({ latitude, longitude, ...item }) => ({
+    res.json({ listings: listings.map(({ latitude, longitude, contactPhoneCiphertext, ...item }) => ({
       ...item,
+      contactPhone: decryptContact(contactPhoneCiphertext, "phone", contactDataKey) || "",
       quantity: `${item.quantityKg} kg`,
       totalQuantity: `${item.totalQuantityKg} kg`,
       photo: item.photo ? `/${item.photo}` : ""
@@ -1460,8 +1566,9 @@ function createApp(options = {}) {
 }
 
 if (require.main === module) {
-  const db = openDatabase(process.env.DATABASE_PATH || path.join(ROOT, "data", "kisaan-vaani.sqlite"));
-  const app = createApp({ db });
+  const contactDataKey = getContactDataKey(process.env.CONTACT_DATA_KEY);
+  const db = openDatabase(process.env.DATABASE_PATH || path.join(ROOT, "data", "kisaan-vaani.sqlite"), contactDataKey);
+  const app = createApp({ db, contactDataKey });
   const port = Number(process.env.PORT) || 3000;
   const server = app.listen(port, "0.0.0.0", () => console.log(`Kisaan Vaani listening on http://localhost:${port}`));
   try {

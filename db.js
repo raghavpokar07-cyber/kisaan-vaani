@@ -1,23 +1,27 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const Database = require("better-sqlite3");
+const { decryptContact, encryptContact, hashContact } = require("./contact-data");
 
-function initializeDatabase(db) {
+function initializeDatabase(db, contactDataKey) {
   db.pragma("foreign_keys = ON");
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       farm_name TEXT NOT NULL DEFAULT '',
-      email TEXT COLLATE NOCASE UNIQUE,
+      email_ciphertext TEXT,
+      email_hash TEXT UNIQUE,
       password_hash TEXT,
       google_sub TEXT UNIQUE,
-      phone TEXT UNIQUE,
+      phone_ciphertext TEXT,
+      phone_hash TEXT UNIQUE,
       location TEXT NOT NULL,
       language TEXT NOT NULL DEFAULT 'en',
       farm_photo TEXT,
       latitude REAL,
       longitude REAL,
+      onboarding_complete INTEGER NOT NULL DEFAULT 1 CHECK (onboarding_complete IN (0, 1)),
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS crops (
@@ -93,19 +97,35 @@ function initializeDatabase(db) {
   `);
   const taskColumns = new Set(db.pragma("table_info(tasks)").map(column => column.name));
   let userColumns = new Set(db.pragma("table_info(users)").map(column => column.name));
-  const phoneColumn = db.pragma("table_info(users)").find(column => column.name === "phone");
   const listingColumns = new Set(db.pragma("table_info(produce_listings)").map(column => column.name));
-  if (!userColumns.has("email") || !userColumns.has("password_hash") || !userColumns.has("google_sub") || phoneColumn?.notnull) {
+  const contactColumns = ["email_ciphertext", "email_hash", "phone_ciphertext", "phone_hash"];
+  const hasLegacyContacts = userColumns.has("email") || userColumns.has("phone");
+  if (contactColumns.some(column => !userColumns.has(column)) || hasLegacyContacts) {
     const farmName = userColumns.has("farm_name") ? "farm_name" : "''";
+    const emailCiphertext = userColumns.has("email_ciphertext") ? "email_ciphertext" : "NULL";
+    const emailHash = userColumns.has("email_hash") ? "email_hash" : "NULL";
     const email = userColumns.has("email") ? "email" : "NULL";
     const passwordHash = userColumns.has("password_hash") ? "password_hash" : "NULL";
     const googleSub = userColumns.has("google_sub") ? "google_sub" : "NULL";
+    const phoneCiphertext = userColumns.has("phone_ciphertext") ? "phone_ciphertext" : "NULL";
+    const phoneHash = userColumns.has("phone_hash") ? "phone_hash" : "NULL";
     const phone = userColumns.has("phone") ? "phone" : "NULL";
     const language = userColumns.has("language") ? "language" : "'en'";
     const farmPhoto = userColumns.has("farm_photo") ? "farm_photo" : "NULL";
     const latitude = userColumns.has("latitude") ? "latitude" : "NULL";
     const longitude = userColumns.has("longitude") ? "longitude" : "NULL";
+    const onboardingComplete = userColumns.has("onboarding_complete") ? "onboarding_complete" : "1";
     const createdAt = userColumns.has("created_at") ? "created_at" : "CURRENT_TIMESTAMP";
+    const legacyUsers = db.prepare(`
+      SELECT id, name, ${farmName} AS farm_name,
+        ${emailCiphertext} AS email_ciphertext, ${emailHash} AS email_hash, ${email} AS email,
+        ${passwordHash} AS password_hash, ${googleSub} AS google_sub,
+        ${phoneCiphertext} AS phone_ciphertext, ${phoneHash} AS phone_hash, ${phone} AS phone,
+        location, ${language} AS language, ${farmPhoto} AS farm_photo,
+        ${latitude} AS latitude, ${longitude} AS longitude,
+        ${onboardingComplete} AS onboarding_complete, ${createdAt} AS created_at
+      FROM users
+    `).all();
     db.pragma("foreign_keys = OFF");
     try {
       db.transaction(() => {
@@ -114,20 +134,48 @@ function initializeDatabase(db) {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             farm_name TEXT NOT NULL DEFAULT '',
-            email TEXT COLLATE NOCASE UNIQUE,
+            email_ciphertext TEXT,
+            email_hash TEXT UNIQUE,
             password_hash TEXT,
             google_sub TEXT UNIQUE,
-            phone TEXT UNIQUE,
+            phone_ciphertext TEXT,
+            phone_hash TEXT UNIQUE,
             location TEXT NOT NULL,
             language TEXT NOT NULL DEFAULT 'en',
             farm_photo TEXT,
             latitude REAL,
             longitude REAL,
+            onboarding_complete INTEGER NOT NULL DEFAULT 1 CHECK (onboarding_complete IN (0, 1)),
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
           );
-          INSERT INTO users_auth_migration (id, name, farm_name, email, password_hash, google_sub, phone, location, language, farm_photo, latitude, longitude, created_at)
-          SELECT id, name, ${farmName}, ${email}, ${passwordHash}, ${googleSub}, ${phone}, location, ${language}, ${farmPhoto}, ${latitude}, ${longitude}, ${createdAt}
-          FROM users;
+        `);
+        const insert = db.prepare(`
+          INSERT INTO users_auth_migration (
+            id, name, farm_name, email_ciphertext, email_hash, password_hash, google_sub,
+            phone_ciphertext, phone_hash, location, language, farm_photo, latitude, longitude,
+            onboarding_complete, created_at
+          ) VALUES (
+            @id, @name, @farm_name, @email_ciphertext, @email_hash, @password_hash, @google_sub,
+            @phone_ciphertext, @phone_hash, @location, @language, @farm_photo, @latitude, @longitude,
+            @onboarding_complete, @created_at
+          )
+        `);
+        for (const user of legacyUsers) {
+          const emailValue = user.email_ciphertext
+            ? decryptContact(user.email_ciphertext, "email", contactDataKey)
+            : String(user.email || "").trim().toLowerCase();
+          const phoneValue = user.phone_ciphertext
+            ? decryptContact(user.phone_ciphertext, "phone", contactDataKey)
+            : String(user.phone || "").trim();
+          insert.run({
+            ...user,
+            email_ciphertext: user.email_ciphertext || encryptContact(emailValue, "email", contactDataKey),
+            email_hash: user.email_hash || hashContact(emailValue, "email", contactDataKey),
+            phone_ciphertext: user.phone_ciphertext || encryptContact(phoneValue, "phone", contactDataKey),
+            phone_hash: user.phone_hash || hashContact(phoneValue, "phone", contactDataKey)
+          });
+        }
+        db.exec(`
           DROP TABLE users;
           ALTER TABLE users_auth_migration RENAME TO users;
         `);
@@ -136,6 +184,9 @@ function initializeDatabase(db) {
       db.pragma("foreign_keys = ON");
     }
     userColumns = new Set(db.pragma("table_info(users)").map(column => column.name));
+  }
+  if (!userColumns.has("onboarding_complete")) {
+    db.exec("ALTER TABLE users ADD COLUMN onboarding_complete INTEGER NOT NULL DEFAULT 1 CHECK (onboarding_complete IN (0, 1))");
   }
   if (!userColumns.has("farm_name")) db.exec("ALTER TABLE users ADD COLUMN farm_name TEXT NOT NULL DEFAULT ''");
   if (!userColumns.has("farm_photo")) db.exec("ALTER TABLE users ADD COLUMN farm_photo TEXT");
@@ -158,10 +209,10 @@ function initializeDatabase(db) {
   return db;
 }
 
-function openDatabase(databasePath) {
+function openDatabase(databasePath, contactDataKey) {
   const resolvedPath = path.resolve(databasePath);
   fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
-  return initializeDatabase(new Database(resolvedPath));
+  return initializeDatabase(new Database(resolvedPath), contactDataKey);
 }
 
 module.exports = { initializeDatabase, openDatabase };

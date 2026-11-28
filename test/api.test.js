@@ -2,13 +2,17 @@ const assert = require("node:assert/strict");
 const { after, before, test } = require("node:test");
 const Database = require("better-sqlite3");
 const { createApp } = require("../server");
+const { decryptContact, hashContact } = require("../contact-data");
 
 const db = new Database(":memory:");
+const testContactDataKey = Buffer.alloc(32, 7);
 const bazaarOrigin = "https://kisaan-bazaar.onrender.com";
 let signupCounter = 0;
 const testPassword = "test-password-123";
 const app = createApp({
   db,
+  contactDataKey: testContactDataKey,
+  authLimit: 100,
   jwtSecret: "test-secret-with-sufficient-length",
   bazaarOrigin,
   googleVerifier: async credential => ({
@@ -54,22 +58,41 @@ function cookieValue(response, name) {
 }
 
 async function signupFarmer({ phone = "", email = `farmer-${++signupCounter}@example.test`, name = "Test Farmer", farmName = "Test Farms", location = "Anand", language = "en", crops = [], farmPhoto = "assets/wheat-field.jpg" }) {
-  const complete = await request("/api/auth/signup", {
+  const start = await request("/api/auth/signup/start", {
     method: "POST",
-    body: JSON.stringify({ email, password: testPassword, phone, name, farmName, location, language, crops, farmPhoto })
+    body: JSON.stringify({ email, password: testPassword, name, language })
+  });
+  assert.equal(start.status, 202);
+  const pendingCookie = cookieValue(start, "kv_email_signup");
+  assert.equal(db.prepare("SELECT 1 FROM users WHERE email_hash = ?").get(hashContact(email, "email", testContactDataKey)), undefined);
+  const pending = await request("/api/auth/signup/pending", { headers: { cookie: pendingCookie } });
+  assert.deepEqual(await pending.json(), { pending: true, email, name, language, googlePending: false });
+  const complete = await request("/api/auth/signup/complete", {
+    method: "POST",
+    headers: { cookie: pendingCookie },
+    body: JSON.stringify({ name, language })
   });
   assert.equal(complete.status, 201);
-  const result = await complete.json();
+  const account = await complete.json();
   cookie = cookieValue(complete, "kv_session");
-  return result.user;
+  assert.equal(account.user.onboardingComplete, false);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM crops WHERE user_id = ?").get(account.user.id)).count, 0);
+  const onboarding = await request("/api/onboarding/complete", {
+    method: "POST",
+    headers: { cookie },
+    body: JSON.stringify({ phone, farmName, location, language, crops, farmPhoto })
+  });
+  assert.equal(onboarding.status, 200);
+  return (await onboarding.json()).user;
 }
 
 async function loginFarmer(phone) {
-  const account = db.prepare("SELECT email FROM users WHERE phone = ?").get(phone);
+  const account = db.prepare("SELECT email_ciphertext FROM users WHERE phone_hash = ?").get(hashContact(phone, "phone", testContactDataKey));
   assert.ok(account);
+  const email = decryptContact(account.email_ciphertext, "email", testContactDataKey);
   const login = await request("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email: account.email, password: testPassword })
+    body: JSON.stringify({ email, password: testPassword })
   });
   assert.equal(login.status, 200);
   const result = await login.json();
@@ -83,6 +106,12 @@ test("supports email/password signup and login with an optional phone number", a
   assert.match(storedPassword, /^scrypt\$[\da-f]{32}\$[\da-f]{128}$/);
   assert.notEqual(storedPassword, testPassword);
   assert.equal(user.email, `farmer-1@example.test`);
+  const storedContacts = db.prepare("SELECT email_ciphertext, email_hash, phone_ciphertext, phone_hash FROM users WHERE id = ?").get(user.id);
+  assert.notEqual(storedContacts.email_ciphertext, user.email);
+  assert.notEqual(storedContacts.phone_ciphertext, user.phone);
+  assert.equal(storedContacts.email_hash, hashContact(user.email, "email", testContactDataKey));
+  assert.equal(storedContacts.phone_hash, hashContact(user.phone, "phone", testContactDataKey));
+  assert.deepEqual(db.pragma("table_info(users)").map(column => column.name).filter(name => ["email", "phone"].includes(name)), []);
 
   const invalid = await request("/api/auth/login", {
     method: "POST",
@@ -98,18 +127,8 @@ test("supports email/password signup and login with an optional phone number", a
   assert.equal((await signedIn.json()).user.id, user.id);
   assert.match(signedIn.headers.get("set-cookie"), /kv_session=[^;]+/);
 
-  const withoutPhone = await request("/api/auth/signup", {
-    method: "POST",
-    body: JSON.stringify({
-      email: "without-phone@example.test",
-      password: testPassword,
-      name: "No Phone",
-      farmName: "No Phone Farm",
-      location: "Anand"
-    })
-  });
-  assert.equal(withoutPhone.status, 201);
-  assert.equal((await withoutPhone.json()).user.phone, "");
+  const withoutPhone = await signupFarmer({ email: "without-phone@example.test", name: "No Phone", farmName: "No Phone Farm" });
+  assert.equal(withoutPhone.phone, "");
 
   const linkedGoogle = await request("/api/auth/google", {
     method: "POST",
@@ -119,6 +138,48 @@ test("supports email/password signup and login with an optional phone number", a
   assert.equal((await linkedGoogle.json()).user.id, user.id);
   assert.equal(db.prepare("SELECT google_sub FROM users WHERE id = ?").get(user.id).google_sub, "google-farmer-1");
   cookie = "";
+});
+
+test("resumes unfinished onboarding after an incomplete account signs in", async () => {
+  const email = `resume-${++signupCounter}@example.test`;
+  const start = await request("/api/auth/signup/start", {
+    method: "POST",
+    body: JSON.stringify({ email, password: testPassword, name: "Resume Farmer", language: "en" })
+  });
+  const pendingCookie = cookieValue(start, "kv_email_signup");
+  const created = await request("/api/auth/signup/complete", {
+    method: "POST",
+    headers: { cookie: pendingCookie },
+    body: JSON.stringify({ name: "Resume Farmer", language: "en" })
+  });
+  assert.equal(created.status, 201);
+  const account = (await created.json()).user;
+  assert.equal(account.onboardingComplete, false);
+
+  const login = await request("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password: testPassword })
+  });
+  assert.equal(login.status, 200);
+  const sessionCookie = cookieValue(login, "kv_session");
+  const restored = await request("/api/auth/me", { headers: { cookie: sessionCookie } });
+  assert.equal((await restored.json()).user.onboardingComplete, false);
+
+  const completed = await request("/api/onboarding/complete", {
+    method: "POST",
+    headers: { cookie: sessionCookie },
+    body: JSON.stringify({ farmName: "Resume Farm", location: "Anand", crops: [], farmPhoto: "assets/wheat-field.jpg" })
+  });
+  assert.equal(completed.status, 200);
+  assert.equal((await completed.json()).user.onboardingComplete, true);
+  const repeated = await request("/api/onboarding/complete", {
+    method: "POST",
+    headers: { cookie: sessionCookie },
+    body: JSON.stringify({ farmName: "Ignored Update", location: "Anand", crops: ["Cotton"], farmPhoto: "assets/wheat-field.jpg" })
+  });
+  assert.equal(repeated.status, 200);
+  assert.equal((await repeated.json()).user.farmName, "Resume Farm");
+  assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM crops WHERE user_id = ?").get(account.id)).count, 0);
 });
 
 test("requires authentication for a farmer's private crops", async () => {
@@ -800,7 +861,7 @@ test("reports push setup without exposing VAPID keys", async () => {
   }
 });
 
-test("requires verified Google identity before completing a new farmer profile", async () => {
+test("requires verified Google identity before creating an account and completing onboarding", async () => {
   const removedOtpRoute = await request("/api/auth/otp/send", {
     method: "POST",
     body: JSON.stringify({ phone: "+919876543210" })
@@ -819,7 +880,7 @@ test("requires verified Google identity before completing a new farmer profile",
 
   const googleResponse = await request("/api/auth/google", {
     method: "POST",
-    body: JSON.stringify({ credential: "new-google-farmer" })
+    body: JSON.stringify({ credential: "new-google-farmer", language: "gu" })
   });
   assert.equal(googleResponse.status, 200);
   const identity = await googleResponse.json();
@@ -831,39 +892,49 @@ test("requires verified Google identity before completing a new farmer profile",
   assert.deepEqual(await pending.json(), {
     pending: true,
     email: "new-google-farmer@example.test",
-    name: "Google Farmer"
+    name: "Google Farmer",
+    language: "gu",
+    googlePending: true
   });
 
-  const invalidPhoto = await request("/api/auth/signup/complete", {
-    method: "POST",
-    headers: { cookie: pendingCookie },
-    body: JSON.stringify({ name: "Google Farmer", farmName: "Google Farm", location: "Anand", farmPhoto: "https://example.test/farm.jpg" })
-  });
-  assert.equal(invalidPhoto.status, 400);
   const complete = await request("/api/auth/signup/complete", {
     method: "POST",
     headers: { cookie: pendingCookie },
+    body: JSON.stringify({ name: "Google Farmer", language: "gu" })
+  });
+  assert.equal(complete.status, 201);
+  const account = await complete.json();
+  assert.equal(account.user.onboardingComplete, false);
+  const sessionCookie = cookieValue(complete, "kv_session");
+  const invalidPhoto = await request("/api/onboarding/complete", {
+    method: "POST",
+    headers: { cookie: sessionCookie },
+    body: JSON.stringify({ farmName: "Google Farm", location: "Anand", farmPhoto: "https://example.test/farm.jpg" })
+  });
+  assert.equal(invalidPhoto.status, 400);
+  assert.equal((await db.prepare("SELECT onboarding_complete FROM users WHERE id = ?").get(account.user.id)).onboarding_complete, 0);
+  const onboarding = await request("/api/onboarding/complete", {
+    method: "POST",
+    headers: { cookie: sessionCookie },
     body: JSON.stringify({
-      name: "Google Farmer",
       farmName: "Google Farm",
       location: "Anand",
       latitude: 22.5645,
       longitude: 72.9289,
-      language: "gu",
       phone: "",
       crops: ["Cotton"],
       farmPhoto: "assets/cotton-field.jpg"
     })
   });
-  assert.equal(complete.status, 201);
-  const user = (await complete.json()).user;
+  assert.equal(onboarding.status, 200);
+  const user = (await onboarding.json()).user;
   assert.equal(user.email, "new-google-farmer@example.test");
   assert.equal(user.phone, "");
   assert.equal(user.language, "gu");
   assert.equal(user.farmPhoto, "assets/cotton-field.jpg");
   assert.equal(user.latitude, 22.5645);
   assert.equal(user.longitude, 72.9289);
-  assert.match(complete.headers.get("set-cookie"), /kv_session=[^;]+/);
+  assert.equal(user.onboardingComplete, true);
   assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM crops WHERE user_id = ?").get(user.id)).count, 1);
 
   const googleLogin = await request("/api/auth/google", {

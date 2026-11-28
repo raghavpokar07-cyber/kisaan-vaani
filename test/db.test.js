@@ -1,10 +1,12 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const Database = require("better-sqlite3");
+const { decryptContact, hashContact } = require("../contact-data");
 const { initializeDatabase } = require("../db");
 
 test("migrates legacy phone accounts to optional-phone auth without losing farm data", () => {
   const db = new Database(":memory:");
+  const contactDataKey = Buffer.alloc(32, 11);
   try {
     db.pragma("foreign_keys = ON");
     db.exec(`
@@ -64,26 +66,31 @@ test("migrates legacy phone accounts to optional-phone auth without losing farm 
       VALUES (7, 'Tomatoes', 25, 30, 'Anand');
     `);
 
-    initializeDatabase(db);
+    initializeDatabase(db, contactDataKey);
 
-    const userColumns = db.pragma("table_info(users)");
-    assert.ok(userColumns.some(column => column.name === "email"));
-    assert.ok(userColumns.some(column => column.name === "password_hash"));
-    assert.ok(userColumns.some(column => column.name === "google_sub"));
-    assert.equal(userColumns.find(column => column.name === "phone").notnull, 0);
-    const user = db.prepare("SELECT id, name, farm_name, email, password_hash, google_sub, phone, location, language, farm_photo FROM users WHERE id = 7").get();
-    assert.deepEqual(user, {
-      id: 7,
-      name: "Existing Farmer",
-      farm_name: "",
-      email: null,
-      password_hash: null,
-      google_sub: null,
-      phone: "+919876543210",
-      location: "Anand",
-      language: "gu",
-      farm_photo: null
-    });
+    const userColumns = db.pragma("table_info(users)").map(column => column.name);
+    assert.ok(userColumns.includes("email_ciphertext"));
+    assert.ok(userColumns.includes("email_hash"));
+    assert.ok(userColumns.includes("password_hash"));
+    assert.ok(userColumns.includes("google_sub"));
+    assert.ok(userColumns.includes("phone_ciphertext"));
+    assert.ok(userColumns.includes("phone_hash"));
+    assert.equal(userColumns.includes("email"), false);
+    assert.equal(userColumns.includes("phone"), false);
+    const user = db.prepare("SELECT id, name, farm_name, email_ciphertext, email_hash, password_hash, google_sub, phone_ciphertext, phone_hash, location, language, farm_photo, onboarding_complete FROM users WHERE id = 7").get();
+    assert.equal(user.id, 7);
+    assert.equal(user.name, "Existing Farmer");
+    assert.equal(user.farm_name, "");
+    assert.equal(user.email_ciphertext, null);
+    assert.equal(user.email_hash, null);
+    assert.equal(user.password_hash, null);
+    assert.equal(user.google_sub, null);
+    assert.equal(user.location, "Anand");
+    assert.equal(user.language, "gu");
+    assert.equal(user.farm_photo, null);
+    assert.equal(user.onboarding_complete, 1);
+    assert.equal(decryptContact(user.phone_ciphertext, "phone", contactDataKey), "+919876543210");
+    assert.equal(user.phone_hash, hashContact("+919876543210", "phone", contactDataKey));
     assert.deepEqual(db.prepare("SELECT name, location FROM crops WHERE user_id = 7").get(), {
       name: "Cotton",
       location: "Anand"
