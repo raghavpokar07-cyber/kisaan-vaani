@@ -220,6 +220,10 @@ button { color: inherit; }
 .auth-mark .material-symbols-rounded { font-size: 35px; }
 .auth-panel h1 { margin: 8px 0; font-size: clamp(25px,4vw,32px); }
 .auth-panel > p { color: var(--muted); line-height: 1.6; }
+.google-signin-slot { display: flex; justify-content: center; min-height: 42px; margin: 18px 0; }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--muted); font-size: 12px; }
+.auth-divider::before, .auth-divider::after { height: 1px; flex: 1; background: var(--line); content: ""; }
+.auth-panel .auth-switch { display: block; margin: 12px auto 0; }
 .auth-form { display: grid; gap: 13px; margin-top: 20px; }
 .auth-form .form-field small { color: var(--muted); font-size: 11px; }
 .auth-submit { width: 100%; margin-top: 4px; }

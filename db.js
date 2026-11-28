@@ -9,7 +9,10 @@ function initializeDatabase(db) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       farm_name TEXT NOT NULL DEFAULT '',
-      phone TEXT NOT NULL UNIQUE,
+      email TEXT COLLATE NOCASE UNIQUE,
+      password_hash TEXT,
+      google_sub TEXT UNIQUE,
+      phone TEXT UNIQUE,
       location TEXT NOT NULL,
       language TEXT NOT NULL DEFAULT 'en',
       farm_photo TEXT,
@@ -83,28 +86,21 @@ function initializeDatabase(db) {
       consumed_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
-    CREATE TABLE IF NOT EXISTS phone_otp_challenges (
-      id TEXT PRIMARY KEY,
-      phone TEXT NOT NULL,
-      audience TEXT NOT NULL CHECK (audience IN ('vaani', 'bazaar')),
-      otp_hash TEXT,
-      expires_at TEXT NOT NULL,
-      verified_at TEXT,
-      attempts INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    );
-    CREATE INDEX IF NOT EXISTS idx_phone_otp_phone_created ON phone_otp_challenges(phone, created_at);
     CREATE INDEX IF NOT EXISTS idx_crops_user ON crops(user_id);
     CREATE INDEX IF NOT EXISTS idx_tasks_user_due ON tasks(user_id, due_at);
     CREATE INDEX IF NOT EXISTS idx_crop_task_plans_date ON crop_task_plans(plan_date);
     CREATE INDEX IF NOT EXISTS idx_listings_location_status ON produce_listings(location, status);
   `);
   const taskColumns = new Set(db.pragma("table_info(tasks)").map(column => column.name));
-  const otpChallengeColumns = new Set(db.pragma("table_info(phone_otp_challenges)").map(column => column.name));
   let userColumns = new Set(db.pragma("table_info(users)").map(column => column.name));
+  const phoneColumn = db.pragma("table_info(users)").find(column => column.name === "phone");
   const listingColumns = new Set(db.pragma("table_info(produce_listings)").map(column => column.name));
-  if (userColumns.has("email") || userColumns.has("password_hash")) {
+  if (!userColumns.has("email") || !userColumns.has("password_hash") || !userColumns.has("google_sub") || phoneColumn?.notnull) {
     const farmName = userColumns.has("farm_name") ? "farm_name" : "''";
+    const email = userColumns.has("email") ? "email" : "NULL";
+    const passwordHash = userColumns.has("password_hash") ? "password_hash" : "NULL";
+    const googleSub = userColumns.has("google_sub") ? "google_sub" : "NULL";
+    const phone = userColumns.has("phone") ? "phone" : "NULL";
     const language = userColumns.has("language") ? "language" : "'en'";
     const farmPhoto = userColumns.has("farm_photo") ? "farm_photo" : "NULL";
     const latitude = userColumns.has("latitude") ? "latitude" : "NULL";
@@ -114,11 +110,14 @@ function initializeDatabase(db) {
     try {
       db.transaction(() => {
         db.exec(`
-          CREATE TABLE users_phone_auth (
+          CREATE TABLE users_auth_migration (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             farm_name TEXT NOT NULL DEFAULT '',
-            phone TEXT NOT NULL UNIQUE,
+            email TEXT COLLATE NOCASE UNIQUE,
+            password_hash TEXT,
+            google_sub TEXT UNIQUE,
+            phone TEXT UNIQUE,
             location TEXT NOT NULL,
             language TEXT NOT NULL DEFAULT 'en',
             farm_photo TEXT,
@@ -126,11 +125,11 @@ function initializeDatabase(db) {
             longitude REAL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
           );
-          INSERT INTO users_phone_auth (id, name, farm_name, phone, location, language, farm_photo, latitude, longitude, created_at)
-          SELECT id, name, ${farmName}, phone, location, ${language}, ${farmPhoto}, ${latitude}, ${longitude}, ${createdAt}
+          INSERT INTO users_auth_migration (id, name, farm_name, email, password_hash, google_sub, phone, location, language, farm_photo, latitude, longitude, created_at)
+          SELECT id, name, ${farmName}, ${email}, ${passwordHash}, ${googleSub}, ${phone}, location, ${language}, ${farmPhoto}, ${latitude}, ${longitude}, ${createdAt}
           FROM users;
           DROP TABLE users;
-          ALTER TABLE users_phone_auth RENAME TO users;
+          ALTER TABLE users_auth_migration RENAME TO users;
         `);
       })();
     } finally {
@@ -145,7 +144,6 @@ function initializeDatabase(db) {
   if (!listingColumns.has("factory_name")) db.exec("ALTER TABLE produce_listings ADD COLUMN factory_name TEXT NOT NULL DEFAULT ''");
   if (!listingColumns.has("latitude")) db.exec("ALTER TABLE produce_listings ADD COLUMN latitude REAL");
   if (!listingColumns.has("longitude")) db.exec("ALTER TABLE produce_listings ADD COLUMN longitude REAL");
-  if (!otpChallengeColumns.has("otp_hash")) db.exec("ALTER TABLE phone_otp_challenges ADD COLUMN otp_hash TEXT");
   if (!listingColumns.has("total_quantity_kg")) {
     db.exec("ALTER TABLE produce_listings ADD COLUMN total_quantity_kg REAL NOT NULL DEFAULT 0 CHECK (total_quantity_kg >= 0)");
   }
@@ -155,6 +153,7 @@ function initializeDatabase(db) {
   if (!taskColumns.has("last_reminded_at")) db.exec("ALTER TABLE tasks ADD COLUMN last_reminded_at TEXT");
   if (!taskColumns.has("reminder_count")) db.exec("ALTER TABLE tasks ADD COLUMN reminder_count INTEGER NOT NULL DEFAULT 0");
   if (!taskColumns.has("completed_at")) db.exec("ALTER TABLE tasks ADD COLUMN completed_at TEXT");
+  db.exec("DROP TABLE IF EXISTS phone_otp_challenges");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_user_key ON tasks(user_id, task_key) WHERE task_key IS NOT NULL");
   return db;
 }

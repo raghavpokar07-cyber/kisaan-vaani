@@ -3,7 +3,7 @@ const { test } = require("node:test");
 const Database = require("better-sqlite3");
 const { initializeDatabase } = require("../db");
 
-test("migrates legacy email/password users to phone auth without losing farm data", () => {
+test("migrates legacy phone accounts to optional-phone auth without losing farm data", () => {
   const db = new Database(":memory:");
   try {
     db.pragma("foreign_keys = ON");
@@ -11,12 +11,16 @@ test("migrates legacy email/password users to phone auth without losing farm dat
       CREATE TABLE users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
-        email TEXT NOT NULL UNIQUE,
         phone TEXT NOT NULL UNIQUE,
-        password_hash TEXT NOT NULL,
         location TEXT NOT NULL,
         language TEXT NOT NULL DEFAULT 'en',
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE phone_otp_challenges (
+        id TEXT PRIMARY KEY,
+        phone TEXT NOT NULL,
+        otp_hash TEXT,
+        expires_at TEXT NOT NULL
       );
       CREATE TABLE crops (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -49,8 +53,10 @@ test("migrates legacy email/password users to phone auth without losing farm dat
         status TEXT NOT NULL DEFAULT 'available',
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
-      INSERT INTO users (id, name, email, phone, password_hash, location, language)
-      VALUES (7, 'Existing Farmer', 'farmer@example.test', '+919876543210', 'old-hash', 'Anand', 'gu');
+      INSERT INTO users (id, name, phone, location, language)
+      VALUES (7, 'Existing Farmer', '+919876543210', 'Anand', 'gu');
+      INSERT INTO phone_otp_challenges (id, phone, otp_hash, expires_at)
+      VALUES ('old-challenge', '+919876543210', 'stale-hash', '2026-01-01');
       INSERT INTO crops (user_id, name, location, growth_stage)
       VALUES (7, 'Cotton', 'Anand', 'Seedling');
       INSERT INTO tasks (user_id, title, due_at) VALUES (7, 'Water cotton', '2026-01-01');
@@ -60,14 +66,19 @@ test("migrates legacy email/password users to phone auth without losing farm dat
 
     initializeDatabase(db);
 
-    const userColumns = db.pragma("table_info(users)").map(column => column.name);
-    assert.equal(userColumns.includes("email"), false);
-    assert.equal(userColumns.includes("password_hash"), false);
-    const user = db.prepare("SELECT id, name, farm_name, phone, location, language, farm_photo FROM users WHERE id = 7").get();
+    const userColumns = db.pragma("table_info(users)");
+    assert.ok(userColumns.some(column => column.name === "email"));
+    assert.ok(userColumns.some(column => column.name === "password_hash"));
+    assert.ok(userColumns.some(column => column.name === "google_sub"));
+    assert.equal(userColumns.find(column => column.name === "phone").notnull, 0);
+    const user = db.prepare("SELECT id, name, farm_name, email, password_hash, google_sub, phone, location, language, farm_photo FROM users WHERE id = 7").get();
     assert.deepEqual(user, {
       id: 7,
       name: "Existing Farmer",
       farm_name: "",
+      email: null,
+      password_hash: null,
+      google_sub: null,
       phone: "+919876543210",
       location: "Anand",
       language: "gu",
@@ -84,33 +95,7 @@ test("migrates legacy email/password users to phone auth without losing farm dat
       location: "Anand"
     });
     assert.deepEqual(db.pragma("foreign_key_check"), []);
-  } finally {
-    db.close();
-  }
-});
-
-test("adds OTP hash storage to an existing phone challenge table", () => {
-  const db = new Database(":memory:");
-  try {
-    db.exec(`
-      CREATE TABLE phone_otp_challenges (
-        id TEXT PRIMARY KEY,
-        phone TEXT NOT NULL,
-        audience TEXT NOT NULL CHECK (audience IN ('vaani', 'bazaar')),
-        expires_at TEXT NOT NULL,
-        verified_at TEXT,
-        attempts INTEGER NOT NULL DEFAULT 0,
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      INSERT INTO phone_otp_challenges (id, phone, audience, expires_at)
-      VALUES ('old-challenge', '+919876543210', 'vaani', '2026-01-01T00:00:00.000Z');
-    `);
-
-    initializeDatabase(db);
-
-    const columns = db.pragma("table_info(phone_otp_challenges)").map(column => column.name);
-    assert.ok(columns.includes("otp_hash"));
-    assert.equal(db.prepare("SELECT otp_hash FROM phone_otp_challenges WHERE id = 'old-challenge'").get().otp_hash, null);
+    assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'phone_otp_challenges'").get(), undefined);
   } finally {
     db.close();
   }
